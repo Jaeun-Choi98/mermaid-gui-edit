@@ -1,0 +1,199 @@
+# Mermaid GUI Edit
+
+Mermaid 문법을 몰라도 다이어그램을 그릴 수 있는 웹 편집기입니다.
+팔레트에서 요소를 추가하거나 미리보기에서 요소를 클릭해 수정하면 Mermaid 코드가 만들어지고, 코드를 직접 고치면 미리보기가 바로 바뀝니다.
+
+인터넷이 차단된 폐쇄망에서 동작하도록 만들었습니다. 외부 CDN이나 외부 네트워크 호출 없이 모든 에셋이 빌드 결과물에 포함됩니다.
+
+## 주요 기능
+
+- **지원 차트**: Flowchart, Sequence, ERD, State, Timeline, Packet
+- **요소 추가 팔레트**: 도형·화살표·관계 기호마다 주로 쓰는 용도를 툴팁으로 안내합니다. (예: 원통형 노드 → 데이터베이스)
+- **미리보기에서 바로 수정**: 노드·연결선·메시지 등을 클릭하면 "요소 수정" 탭에서 값을 바꿀 수 있습니다.
+- **연결하기**: 노드를 선택하고 "연결하기" → 대상 노드를 클릭하면 연결이 생기고, 선 종류(실선/점선/굵은/화살표 없음)와 라벨을 고를 수 있습니다.
+- **코드 편집 + 실시간 미리보기**: 미리보기와 코드 사이 구분선을 끌어 너비 조절, 미리보기 확대/축소(Ctrl/⌘ + 휠)
+- **내보내기**: PNG, PDF(이미지 기반), JSON(현재 다이어그램 / 전체)
+- **가져오기**: JSON 파일을 새 다이어그램으로 추가 (기존 다이어그램을 덮어쓰지 않음)
+- **로그인 / 사용자별 관리**: 계정마다 자기 다이어그램만 보입니다. 로그인 화면과 편집 화면에서 사용자 목록을 보고 다른 사용자로 전환할 수 있습니다.
+
+| 차트 | 클릭으로 수정 | 연결하기 |
+| --- | --- | --- |
+| Flowchart | 노드 도형·텍스트, 연결선 종류·라벨 | 화살표 |
+| Sequence | 참여자 종류·이름, 메시지 종류·활성화·내용, 노트 | 메시지 |
+| ERD | 엔티티 이름·속성, 관계 개수 기호·관계선·이름 | 관계 |
+| State | 상태 설명, 전이 라벨 | 전이 |
+| Timeline | 구간·시점·사건 텍스트 | - |
+| Packet | 필드 이름, 비트 수/범위 | - |
+
+## 기술 스택
+
+| 구분 | 사용 |
+| --- | --- |
+| 백엔드 | Go 1.24, Gin, go-ini, [Jaeun-Choi98/modules](https://github.com/Jaeun-Choi98/modules) `logger` |
+| 프론트엔드 | React 19, TypeScript (strict), Vite, CSS Modules |
+| 다이어그램 | [mermaid](https://www.npmjs.com/package/mermaid), PDF 생성 [jspdf](https://www.npmjs.com/package/jspdf) |
+| 저장소 | JSON 파일 (다이어그램 1개 = 파일 1개) |
+
+폴더 구조는 [app-folder-template](https://github.com/Jaeun-Choi98/app-folder-template)의 `go/gin` 구조를 따릅니다.
+
+## 실행 방법
+
+### 준비
+
+- Go 1.24 이상
+- Node.js 20.19 이상 (프론트엔드를 다시 빌드할 때만 필요)
+
+빌드된 프론트엔드(`cmd/server/build/`)가 저장소에 포함되어 있어서, 서버만 실행할 때는 Node.js가 없어도 됩니다.
+
+### 1. 설정 파일
+
+```bash
+cp example.env.ini cmd/server/env.ini
+```
+
+### 2. 로그인 계정 등록
+
+계정은 설정 파일이 아니라 코드 [`internal/config/users.go`](internal/config/users.go)에 있습니다. 계정을 추가·삭제·변경하면 다시 빌드해야 합니다.
+
+```go
+var users = []User{
+	{ID: "admin", PasswordHash: "<비밀번호 SHA-256>"},
+	{ID: "user2", PasswordHash: "<비밀번호 SHA-256>"},
+}
+```
+
+비밀번호 해시 만들기:
+
+```bash
+printf '%s' '비밀번호' | shasum -a 256    # macOS
+printf '%s' '비밀번호' | sha256sum        # Linux
+```
+
+> ⚠ 저장소에 들어 있는 계정(`admin`, `user2`)은 테스트용입니다. 실제로 쓰기 전에 반드시 바꿔 주세요.
+
+- 첫 번째 계정이 소유자 정보가 없는 기존 다이어그램을 갖습니다.
+- 계정 목록이 비었거나, 해시가 SHA-256 형식(16진수 64자리)이 아니거나, 아이디가 중복되면 서버가 시작되지 않습니다.
+
+### 3. 서버 실행
+
+서버는 `cmd/server/`에서 실행해야 합니다. (`env.ini`, `data/`, `log/`를 상대 경로로 찾습니다.)
+
+```bash
+cd cmd/server
+go run .
+# 또는
+go build -o main . && ./main
+```
+
+브라우저에서 `http://localhost:8080` 으로 접속합니다.
+
+### 프론트엔드 개발
+
+```bash
+cd web
+npm install
+npm run dev        # http://localhost:5173, /api 요청은 localhost:8080 으로 전달
+npm run build      # 타입 검사 후 cmd/server/build/ 에 빌드
+```
+
+개발 서버를 쓸 때도 Go 서버(8080)를 함께 실행해야 합니다.
+
+## 설정 (`env.ini`)
+
+| 섹션 | 키 | 설명 | example.env.ini 값 |
+| --- | --- | --- | --- |
+| `REST` | `IP`, `PORT` | 서버 주소 (IP를 비우면 모든 인터페이스) | `8080` |
+| `REST` | `CORS` | 허용할 오리진 (개발 서버용) | `localhost:5173` |
+| `REST` | `TLS`, `SSLCERT`, `SSLKEY`, `CACERT` | `TLS=1`이면 HTTPS (세션 쿠키에 `Secure` 적용) | `0` |
+| `DEPLOY_STAGE` | `MODE` | `0`: 테스트(한 번 실행), `1`: 제품(비정상 종료 시 자동 재시작) | `0` |
+| `LOG` | `LEVEL`, `DUMP` | 로그 레벨(DEBUG/INFO/WARN/ERROR), 요청 덤프 여부 | `INFO`, `false` |
+| `STORAGE` | `DIR` | 다이어그램 JSON 파일 저장 폴더 | `./data` |
+| `AUTH` | `SESSION_HOURS` | 로그인 유지 시간(시간) | `12` |
+
+## 로그인과 세션
+
+- 로그인하면 서버 메모리에 세션을 만들고 `HttpOnly` 쿠키(`session`)로 전달합니다.
+- 서버를 재시작하면 세션이 사라져 다시 로그인해야 합니다.
+- 편집 중에 세션이 만료되면 편집 내용을 유지한 채 "다시 로그인" 창이 뜹니다.
+- 다른 사용자로 전환하면 이전 사용자의 세션은 종료됩니다.
+- 비밀번호는 솔트 없는 SHA-256으로 비교하고 로그인 시도 횟수를 제한하지 않으므로, 충분히 긴 비밀번호를 쓰는 것을 권장합니다.
+
+## 데이터 저장
+
+- 다이어그램은 `STORAGE.DIR`(기본 `cmd/server/data/`)에 `<id>.json` 파일로 저장됩니다.
+- 쓰는 도중 종료돼도 기존 파일이 깨지지 않도록 임시 파일에 쓴 뒤 교체합니다.
+- 백업은 이 폴더를 복사하거나, 화면의 "전체 내보내기"로 받은 JSON을 보관하면 됩니다.
+
+```json
+{
+  "id": "41c24e8c-6b95-4f0f-b157-759e5b9ddb02",
+  "owner": "admin",
+  "title": "주문 ERD",
+  "type": "erd",
+  "code": "erDiagram\n    CUSTOMER ||--o{ ORDER : \"주문한다\"\n",
+  "createdAt": "2026-11-26T12:45:25+09:00",
+  "updatedAt": "2026-11-26T12:45:25+09:00"
+}
+```
+
+`type`: `flowchart`, `sequence`, `erd`, `state`, `timeline`, `packet`
+
+## API
+
+모든 응답은 `{ "result": number, "data": ... }` 형식입니다. `result`가 `0`이면 성공입니다.
+
+| 메서드 | 경로 | 설명 | 로그인 |
+| --- | --- | --- | --- |
+| POST | `/api/auth/login` | 로그인 `{ id, password }` | |
+| POST | `/api/auth/logout` | 로그아웃 | |
+| GET | `/api/auth/me` | 현재 사용자 (로그인 전이면 `data: null`) | |
+| GET | `/api/auth/users` | 계정 아이디 목록 | |
+| GET | `/api/diagrams` | 내 다이어그램 목록 (코드 제외) | 필요 |
+| POST | `/api/diagrams` | 생성 `{ title, type, code }` | 필요 |
+| GET | `/api/diagrams/:id` | 조회 | 필요 |
+| PUT | `/api/diagrams/:id` | 수정 `{ title, type, code }` | 필요 |
+| DELETE | `/api/diagrams/:id` | 삭제 | 필요 |
+| GET | `/api/diagrams/export` | 내 다이어그램 전체 (코드 포함) | 필요 |
+| POST | `/api/diagrams/import` | `[{ title, type, code }, ...]`를 새 다이어그램으로 추가 | 필요 |
+
+| result | 의미 | HTTP |
+| --- | --- | --- |
+| 0 | 성공 | 200 |
+| 1 | 서버 오류 | 500 |
+| 5 | 입력값 오류 | 400 |
+| 6 | 로그인 필요 (세션 없음/만료) | 401 |
+| 7 | 다이어그램 없음 (다른 사용자의 다이어그램 포함) | 404 |
+| 100 | 아이디 또는 비밀번호 불일치 | 401 |
+
+제한: 제목 100자, 코드 200KB, 가져오기 1회 1,000개.
+
+## 폴더 구조
+
+```
+cmd/server/            진입점(main.go), env.ini, build/(프론트 빌드 결과물), data/
+internal/
+├── app/               시작/종료 순서
+├── config/            env.ini 로더, users.go(로그인 계정)
+├── container/         의존성 조립
+├── db/                entity, db-handler/jsonfile(JSON 파일 저장소)
+├── infra/cache/       메모리 세션 저장소
+├── service/           api-service(다이어그램), auth-service(로그인)
+└── transport/http-rest/  controller, middleware, request, response
+web/src/
+├── api/               fetch 래퍼, API 호출
+├── components/        미리보기, 팔레트, 요소 수정(inspector), 다이얼로그 등
+├── pages/             편집 화면, 로그인 화면
+├── styles/            tokens.css(디자인 토큰), global.css
+├── types/
+└── utils/             Mermaid 코드 파서/수정(models/), 내보내기
+```
+
+## 알려진 제한
+
+- **PDF**: 한글 폰트를 넣지 않고 이미지로 만든 PDF라 텍스트를 선택·검색할 수 없습니다.
+- **클릭 수정 대응**: 미리보기 요소와 코드는 순서로 대응시킵니다. 이 앱이 만드는 문법과 흔히 쓰는 문법에서는 정확하지만, 특이하게 직접 쓴 문법(예: `A@{ shape: ... }`, 단어로 쓴 ERD 관계)에서는 다른 요소가 선택될 수 있습니다.
+- **클릭 수정 미지원**: Sequence의 loop/alt 블록, State의 노트는 코드에서 수정해야 합니다.
+- **Flowchart `A & B --> C`**: 묶어 쓴 연결 하나를 바꾸면 같은 줄의 다른 연결에도 적용됩니다.
+- **라벨 렌더링**: PNG/PDF 내보내기를 위해 Mermaid 라벨을 SVG 텍스트로 그립니다(`htmlLabels: false`). 긴 라벨의 줄바꿈이 Mermaid 기본 렌더링과 다를 수 있습니다.
+- **사용자 전환과 탭**: 같은 브라우저의 다른 탭은 세션 쿠키를 공유하므로, 한 탭에서 사용자를 전환하면 다른 탭도 새 사용자로 요청합니다.
+- **`/log-config`**: 로그 레벨 변경 엔드포인트는 로그인 없이 접근할 수 있습니다.
