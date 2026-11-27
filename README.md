@@ -15,6 +15,7 @@ Mermaid 문법을 몰라도 다이어그램을 그릴 수 있는 웹 편집기�
 - **코드 편집 + 실시간 미리보기**: 미리보기와 코드 사이 구분선을 끌어 너비 조절, 미리보기 확대/축소(Ctrl/⌘ + 휠)
 - **내보내기**: PNG, PDF(이미지 기반), JSON(현재 다이어그램 / 전체)
 - **가져오기**: JSON 파일을 새 다이어그램으로 추가 (기존 다이어그램을 덮어쓰지 않음)
+- **MD 뷰어**: 사이드바의 "MD 뷰어" 탭에서 내 PC의 `.md` 파일을 열거나 끌어다 놓으면 문서를 보여 주고, ```` ```mermaid ```` 코드 블록은 다이어그램으로 그립니다. 파일은 서버에 저장되지 않습니다.
 - **로그인 / 사용자별 관리**: 계정마다 자기 다이어그램만 보입니다. 로그인 화면과 편집 화면에서 사용자 목록을 보고 다른 사용자로 전환할 수 있습니다.
 
 | 차트 | 클릭으로 수정 | 연결하기 | 삭제할 때 함께 지워지는 것 |
@@ -33,6 +34,7 @@ Mermaid 문법을 몰라도 다이어그램을 그릴 수 있는 웹 편집기�
 | 백엔드 | Go 1.24, Gin, go-ini, [Jaeun-Choi98/modules](https://github.com/Jaeun-Choi98/modules) `logger` |
 | 프론트엔드 | React 19, TypeScript (strict), Vite, CSS Modules |
 | 다이어그램 | [mermaid](https://www.npmjs.com/package/mermaid), PDF 생성 [jspdf](https://www.npmjs.com/package/jspdf) |
+| MD 뷰어 | [marked](https://www.npmjs.com/package/marked)(마크다운 변환), [dompurify](https://www.npmjs.com/package/dompurify)(HTML 정리) |
 | 저장소 | JSON 파일 (다이어그램 1개 = 파일 1개) |
 
 폴더 구조는 [app-folder-template](https://github.com/Jaeun-Choi98/app-folder-template)의 `go/gin` 구조를 따릅니다.
@@ -182,7 +184,7 @@ internal/
 └── transport/http-rest/  controller, middleware, request, response
 web/src/
 ├── api/               fetch 래퍼, API 호출
-├── components/        미리보기, 팔레트, 요소 수정(inspector), 다이얼로그 등
+├── components/        미리보기, 팔레트, 요소 수정(inspector), MD 뷰어, 다이얼로그 등
 ├── pages/             편집 화면, 로그인 화면
 ├── styles/            tokens.css(디자인 토큰), global.css
 ├── types/
@@ -200,4 +202,5 @@ web/src/
 - **되돌리기 없음**: 삭제를 되돌리는 기능은 없습니다. 저장하기 전이라면 저장하지 않고 다시 열면 됩니다.
 - **라벨 렌더링**: PNG/PDF 내보내기를 위해 Mermaid 라벨을 SVG 텍스트로 그립니다(`htmlLabels: false`). 긴 라벨의 줄바꿈이 Mermaid 기본 렌더링과 다를 수 있습니다.
 - **사용자 전환과 탭**: 같은 브라우저의 다른 탭은 세션 쿠키를 공유하므로, 한 탭에서 사용자를 전환하면 다른 탭도 새 사용자로 요청합니다.
+- **MD 뷰어**: 폐쇄망이라 이미지는 불러오지 않고 대체 텍스트만 보여 줍니다. `<script>`, `<iframe>`, `style` 속성 같은 HTML은 제거됩니다. 2MB보다 큰 파일은 열 수 없습니다.
 - **`/log-config`**: 로그 레벨 변경 엔드포인트는 로그인 없이 접근할 수 있습니다.

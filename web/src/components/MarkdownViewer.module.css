@@ -1,0 +1,210 @@
+.viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  outline: 2px dashed transparent;
+  outline-offset: -8px;
+}
+
+.dragging {
+  outline-color: var(--color-primary);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fileName {
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.center p {
+  margin: 0;
+}
+
+.hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* ---------- 본문 ---------- */
+.content {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
+  font-size: var(--text-md);
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.content > :first-child {
+  margin-top: 0;
+}
+
+.content h1,
+.content h2,
+.content h3,
+.content h4,
+.content h5,
+.content h6 {
+  margin: var(--space-6) 0 var(--space-3);
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.content h1 {
+  font-size: var(--text-2xl);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.content h2 {
+  font-size: var(--text-xl);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.content h3 {
+  font-size: var(--text-lg);
+}
+
+.content h4,
+.content h5,
+.content h6 {
+  font-size: var(--text-md);
+}
+
+.content p,
+.content ul,
+.content ol,
+.content blockquote,
+.content table,
+.content pre {
+  margin: 0 0 var(--space-4);
+}
+
+.content ul,
+.content ol {
+  padding-left: var(--space-6);
+}
+
+.content li > ul,
+.content li > ol {
+  margin-bottom: 0;
+}
+
+.content a {
+  color: var(--color-primary);
+}
+
+.content blockquote {
+  padding: 0 var(--space-4);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.content code {
+  padding: 1px var(--space-1);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+}
+
+.content pre {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+.content pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.content th,
+.content td {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+}
+
+.content th {
+  background: var(--color-surface);
+  font-weight: 600;
+}
+
+.content hr {
+  margin: var(--space-6) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.content input[type="checkbox"] {
+  margin-right: var(--space-1);
+}
+
+/* ---------- mermaid 다이어그램 ---------- */
+.diagram {
+  margin: 0 0 var(--space-4);
+  overflow-x: auto;
+  text-align: center;
+}
+
+.diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.diagramStatus {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.diagramError {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+  text-align: left;
+}
+
+.diagram pre {
+  text-align: left;
+}

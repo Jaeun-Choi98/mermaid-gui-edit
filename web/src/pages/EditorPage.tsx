@@ -15,6 +15,7 @@ import { ConfirmDialog } from "../components/Dialog";
 import { DiagramList } from "../components/DiagramList";
 import type { ListState } from "../components/DiagramList";
 import { Inspector } from "../components/inspector/Inspector";
+import { MarkdownViewer } from "../components/MarkdownViewer";
 import { MermaidPreview } from "../components/MermaidPreview";
 import { NewDiagramDialog } from "../components/NewDiagramDialog";
 import { SwitchUserDialog } from "../components/SwitchUserDialog";
@@ -178,8 +179,11 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
 
   // 다른 다이어그램으로 이동 (변경사항이 있으면 확인)
   const [pendingSelect, setPendingSelect] = useState<{ id: string | null } | null>(null);
+  /** 메인 화면: 다이어그램 편집 / md 뷰어 */
+  const [view, setView] = useState<"diagram" | "markdown">("diagram");
 
   const requestSelect = (id: string | null) => {
+    setView("diagram");
     if (id === selectedId) return;
     if (dirty) {
       setPendingSelect({ id });
@@ -253,6 +257,7 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
   };
 
   const openNew = () => {
+    setView("diagram");
     if (dirty) {
       setPendingSelect({ id: null });
       return;
@@ -423,6 +428,26 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
       <aside className={styles.sidebar}>
         <div className={styles.sidebarHeader}>
           <h1 className={styles.appTitle}>Mermaid 편집기</h1>
+          <div className={styles.viewTabs} role="tablist" aria-label="화면">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "diagram"}
+              className={view === "diagram" ? `${styles.viewTab} ${styles.viewTabActive}` : styles.viewTab}
+              onClick={() => setView("diagram")}
+            >
+              다이어그램
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "markdown"}
+              className={view === "markdown" ? `${styles.viewTab} ${styles.viewTabActive}` : styles.viewTab}
+              onClick={() => setView("markdown")}
+            >
+              MD 뷰어
+            </button>
+          </div>
           <button type="button" className="btn" onClick={openNew}>
             새 다이어그램
           </button>
@@ -460,7 +485,12 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
         </div>
       </aside>
 
-      <main className={styles.main}>
+      {/* md 뷰어는 연 파일이 유지되도록 숨기기만 한다. */}
+      <main className={styles.main} hidden={view !== "markdown"}>
+        <MarkdownViewer />
+      </main>
+
+      <main className={styles.main} hidden={view !== "diagram"}>
         {detail.status === "none" && (
           <div className={styles.center}>
             <p className="muted">다이어그램을 선택하거나 새로 만들어 주세요.</p>
