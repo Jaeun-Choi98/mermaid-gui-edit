@@ -1,4 +1,4 @@
-import { insertLineAfter, isCommentOrBlank, oneLine, replaceLine, replaceRange, splitLines } from "./common";
+import { insertLineAfter, isCommentOrBlank, oneLine, replaceLine, replaceRange, rewriteLines, splitLines } from "./common";
 import type { Line } from "./common";
 
 export interface PacketBlock {
@@ -73,4 +73,22 @@ export function setPacketTitle(code: string, model: PacketModel, title: string):
 /** 미리보기에서 클릭한 비트 번호가 속한 필드 */
 export function blockIndexAtBit(model: PacketModel, bit: number): number {
   return model.blocks.findIndex((b) => bit >= b.start && bit <= b.end);
+}
+
+/**
+ * 필드를 지운다. 비트 번호가 비지 않도록 뒤에 오는 "시작-끝" 형식 필드의 번호를 지운 크기만큼 당긴다.
+ * (+n 형식은 앞 필드에 이어서 계산되므로 그대로 둔다.)
+ */
+export function deletePacketBlock(code: string, model: PacketModel, index: number): string {
+  const b = model.blocks[index];
+  if (!b) return code;
+  const size = b.end - b.start + 1;
+  const edits = new Map<number, string[]>([[b.line.index, []]]);
+  for (const nb of model.blocks.slice(index + 1)) {
+    if (nb.form !== "range") continue;
+    const s = nb.start - size;
+    const e = nb.end - size;
+    edits.set(nb.line.index, [`${nb.line.indent}${s === e ? s : `${s}-${e}`}: "${nb.label}"`]);
+  }
+  return rewriteLines(code, edits);
 }

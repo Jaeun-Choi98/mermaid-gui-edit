@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { parseErd, setEntity, setRelation } from "../../utils/models/erd";
+import { deleteEntity, deleteRelation, parseErd, setEntity, setRelation } from "../../utils/models/erd";
 import type { ErdEntity, ErdModel } from "../../utils/models/erd";
 import { ID_PATTERN } from "../../utils/mermaidCode";
 import { AttributeRows, invalidRows, newRow } from "../palette/AttributeRows";
@@ -8,7 +8,7 @@ import type { AttrRow } from "../palette/AttributeRows";
 import { ERD_CARDINALITIES, ERD_LINES, ERD_PRESETS } from "../palette/guides";
 import { OptionGroup } from "../palette/OptionGroup";
 import { GuideTip, Tooltip } from "../Tooltip";
-import { ApplyField, ConnectButton, Field, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
+import { ApplyField, ConnectButton, DeleteSection, Field, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
 import type { InspectorProps } from "./common";
 
 function EntityForm({ code, model, entity, onChange }: { code: string; model: ErdModel; entity: ErdEntity; onChange: (c: string) => void }) {
@@ -75,7 +75,11 @@ function EntityForm({ code, model, entity, onChange }: { code: string; model: Er
   );
 }
 
-export function ErdInspector({ code, selection, onChange, onStartConnect }: InspectorProps) {
+function entityDeleteMessage(name: string, relations: number): string {
+  return `"${name}" 엔티티를 삭제합니다.${relations ? ` 이 엔티티의 관계 ${relations}개도 함께 삭제됩니다.` : ""}`;
+}
+
+export function ErdInspector({ code, selection, onChange, onStartConnect, onDelete }: InspectorProps) {
   const model = useMemo(() => parseErd(code), [code]);
 
   if (selection.kind === "node") {
@@ -86,6 +90,11 @@ export function ErdInspector({ code, selection, onChange, onStartConnect }: Insp
         <InspectorTitle kind="엔티티" name={entity.name} />
         <EntityForm key={entity.name} code={code} model={model} entity={entity} onChange={onChange} />
         <ConnectButton onClick={onStartConnect}>관계 연결하기</ConnectButton>
+        <DeleteSection
+          message={entityDeleteMessage(entity.name, model.relations.filter((r) => r.a === entity.name || r.b === entity.name).length)}
+          next={deleteEntity(code, model, entity.name)}
+          onDelete={onDelete}
+        />
       </div>
     );
   }
@@ -125,6 +134,7 @@ export function ErdInspector({ code, selection, onChange, onStartConnect }: Insp
           <OptionGroup label="관계선" options={ERD_LINES} value={rel.lineKey} onChange={(k) => apply({ lineKey: k })} />
         </Field>
         <ApplyField label="관계 이름" value={rel.label} onApply={(v) => apply({ label: v })} />
+        <DeleteSection message={`"${rel.a} – ${rel.b}" 관계를 삭제합니다. 양쪽 엔티티는 남습니다.`} next={deleteRelation(code, rel)} onDelete={onDelete} />
       </div>
     );
   }

@@ -1,7 +1,7 @@
 import { FLOW_LINKS, FLOW_SHAPES } from "../../components/palette/guides";
 import type { FlowShapeKey } from "../../components/palette/guides";
 import { quote } from "../mermaidCode";
-import { insertLineAfter, isCommentOrBlank, oneLine, replaceRange, splitLines, unquote } from "./common";
+import { insertLineAfter, isCommentOrBlank, oneLine, replaceRange, rewriteLines, splitLines, unquote } from "./common";
 
 /**
  * flowchart 코드에서 노드와 연결의 위치를 찾는다.
@@ -290,4 +290,70 @@ export function setFlowEdge(code: string, edge: FlowEdge, linkKey: FlowLinkKey |
 /** 두 노드를 실선 화살표로 잇는 줄을 맨 끝에 추가한다. */
 export function connectFlow(code: string, from: string, to: string): string {
   return insertLineAfter(code, null, `    ${from} --> ${to}`);
+}
+
+/** 한 줄(문장)이 노드 하나만 적힌 것이면 그 노드. 예: A, A["텍스트"], A; */
+function soloNode(text: string): FlowNodeOcc | null {
+  const sc = new Scanner(text, 0);
+  sc.ws();
+  const g = sc.group();
+  if (!g || g.length !== 1) return null;
+  sc.ws();
+  if (sc.startsWith(";")) {
+    sc.pos++;
+    sc.ws();
+  }
+  return sc.pos === text.length ? g[0] : null;
+}
+
+/**
+ * 연결 하나를 지운다. 연결 기호 앞뒤로 줄을 나눠서 양쪽 노드(도형/텍스트 포함)는 남긴다.
+ *   A --> B --> C 에서 A --> B 를 지우면 → A / B --> C
+ * & 로 묶인 연결은 하나만 지울 수 없으므로 null.
+ */
+export function deleteFlowEdge(code: string, edge: FlowEdge): string | null {
+  if (edge.shared) return null;
+  const line = splitLines(code).find((l) => edge.start >= l.start && edge.end <= l.end);
+  if (!line) return null;
+  const left = line.text.slice(0, edge.start - line.start).trimEnd();
+  const right = line.text.slice(edge.end - line.start).trim();
+  const parts = [left.trim() ? left : "", right ? `${line.indent}${right}` : ""].filter(Boolean);
+  // 이름만 남은 쪽은 그 노드가 다른 곳에도 있으면 필요 없으므로 지운다.
+  const kept = parts.filter((part, i) => {
+    const occ = soloNode(part);
+    if (!occ || occ.shapeStart !== undefined) return true;
+    const without = rewriteLines(code, new Map([[line.index, parts.filter((_, j) => j !== i)]]));
+    return !parseFlowchart(without).nodes.has(occ.id);
+  });
+  return rewriteLines(code, new Map([[line.index, kept]]));
+}
+
+/** 노드와 그 노드에 이어진 연결, style/click/class 지정을 지운다. 다 지울 수 없으면 null. */
+export function deleteFlowNode(code: string, id: string): string | null {
+  let out = code;
+  for (;;) {
+    const edge = parseFlowchart(out).edges.find((e) => e.from === id || e.to === id);
+    if (!edge) break;
+    const next = deleteFlowEdge(out, edge);
+    if (next === null) return null;
+    out = next;
+  }
+  const styleRe = new RegExp(String.raw`^\s*(?:style|click)\s+${id}(?![\p{L}\p{N}_])`, "u");
+  const classRe = /^(\s*)class\s+(\S+)\s+(\S+?)\s*;?\s*$/;
+  const edits = new Map<number, string[]>();
+  for (const line of splitLines(out)) {
+    if (soloNode(line.text)?.id === id || styleRe.test(line.text)) {
+      edits.set(line.index, []);
+      continue;
+    }
+    const cm = classRe.exec(line.text);
+    if (cm) {
+      const ids = cm[2].split(",");
+      if (!ids.includes(id)) continue;
+      const rest = ids.filter((x) => x !== id);
+      edits.set(line.index, rest.length ? [`${cm[1]}class ${rest.join(",")} ${cm[3]}`] : []);
+    }
+  }
+  out = rewriteLines(out, edits);
+  return parseFlowchart(out).nodes.has(id) ? null : out;
 }

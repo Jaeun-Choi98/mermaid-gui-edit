@@ -1,4 +1,4 @@
-import { insertLineAfter, isCommentOrBlank, oneLine, replaceLine, replaceRange, splitLines } from "./common";
+import { insertLineAfter, isCommentOrBlank, oneLine, removeLines, replaceLine, replaceRange, splitLines } from "./common";
 import type { Line } from "./common";
 
 export type TimelineItemKind = "section" | "period" | "event";
@@ -87,3 +87,24 @@ export function periodLine(period: string, events: string[]): string {
 }
 
 export { clean as cleanTimelineText };
+
+/**
+ * 항목을 지운다.
+ * - 구간: section 줄만 지운다 (안의 시점은 남는다)
+ * - 시점: 시점 줄과 바로 뒤에 ": 사건" 으로 이어지는 줄
+ * - 사건: 앞의 ':' 부터 사건 끝까지. 사건만 있던 줄이면 줄째 지운다
+ */
+export function deleteTimelineItem(code: string, item: TimelineItem): string {
+  if (item.kind === "section") return removeLines(code, [item.line.index]);
+  if (item.kind === "period") {
+    const lines = splitLines(code);
+    const idx = [item.line.index];
+    for (let i = item.line.index + 1; i < lines.length && /^\s*:/.test(lines[i].text); i++) idx.push(i);
+    return removeLines(code, idx);
+  }
+  let from = code.lastIndexOf(":", item.start - 1);
+  while (from > item.line.start && /[ \t]/.test(code[from - 1])) from--;
+  const next = replaceRange(code, from, item.end, "");
+  const line = splitLines(next)[item.line.index];
+  return line && !line.text.trim() ? removeLines(next, [line.index]) : next;
+}

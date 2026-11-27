@@ -1,4 +1,4 @@
-import { insertLineAfter, isCommentOrBlank, oneLine, replaceLine, replaceRange, splitLines } from "./common";
+import { insertLineAfter, isCommentOrBlank, oneLine, replaceLine, replaceRange, rewriteLines, splitLines } from "./common";
 import type { Line } from "./common";
 
 export const START_END = "[*]";
@@ -173,4 +173,72 @@ export function connectState(
     return replaceRange(code, sc.close.start, sc.close.start, `${indent}${text}\n`);
   }
   return insertLineAfter(code, null, `    ${text}`);
+}
+
+/**
+ * 줄들을 지운다. 그 때문에 코드에서 사라지는 상태(drop 제외)는 지운 줄 자리에 이름만 남겨서,
+ * 전이를 지워도 상태는 그대로 있게 한다.
+ */
+function removeStateLines(code: string, model: StateModel, idx: Set<number>, drop: Set<string>): string {
+  const edits = new Map<number, string[]>();
+  for (const i of idx) edits.set(i, []);
+  const after = parseState(rewriteLines(code, edits));
+  for (const st of model.states.values()) {
+    if (drop.has(st.id) || after.states.has(st.id)) continue;
+    edits.get(st.first.index)?.push(`${st.first.indent}${st.id}`);
+  }
+  return rewriteLines(code, edits);
+}
+
+export function deleteTransition(code: string, model: StateModel, t: StateTransition): string {
+  return removeStateLines(code, model, new Set([t.line.index]), new Set());
+}
+
+/**
+ * 상태를 지운다: 이 상태가 나오는 전이, 설명/선언 줄, 노트.
+ * 복합 상태면 { } 블록 전체와 안의 상태도 함께 지운다.
+ */
+export function deleteState(code: string, model: StateModel, id: string): string | null {
+  const st = model.states.get(id);
+  if (!st) return null;
+  const idx = new Set<number>();
+  const drop = new Set([id]);
+  const sc = model.scopes.get(id);
+  if (sc) {
+    const end = sc.close?.index ?? sc.open.index;
+    for (let i = sc.open.index; i <= end; i++) idx.add(i);
+    for (const inner of model.states.values()) {
+      if (inner.first.index > sc.open.index && inner.first.index <= end) drop.add(inner.id);
+    }
+  }
+  for (const t of model.transitions) {
+    if (drop.has(t.from) || drop.has(t.to)) idx.add(t.line.index);
+  }
+  const mentions = (re: RegExp, text: string) => {
+    const m = re.exec(text);
+    return !!m && drop.has(m[1]);
+  };
+  const NOTE = new RegExp(String.raw`^\s*note\s+(?:left|right)\s+of\s+(${ID})`, "u");
+  const STYLE = new RegExp(String.raw`^\s*(?:class|style)\s+(${ID})\s`, "u");
+  const BARE = new RegExp(String.raw`^\s*(${ID})\s*$`, "u");
+  const ALIAS_ID = new RegExp(String.raw`^\s*state\s+"[^"]*"\s+as\s+(${ID})`, "u");
+  let noteBlock = false;
+  for (const line of splitLines(code)) {
+    const text = line.text;
+    if (noteBlock) {
+      idx.add(line.index);
+      if (/^\s*end note\s*$/.test(text)) noteBlock = false;
+      continue;
+    }
+    if (mentions(NOTE, text)) {
+      idx.add(line.index);
+      if (!text.includes(":")) noteBlock = true;
+      continue;
+    }
+    if (TRANSITION.test(text)) continue;
+    if (mentions(ALIAS_ID, text) || mentions(SPECIAL, text) || mentions(STYLE, text) || mentions(BARE, text) || mentions(DESC, text)) {
+      idx.add(line.index);
+    }
+  }
+  return removeStateLines(code, model, idx, drop);
 }

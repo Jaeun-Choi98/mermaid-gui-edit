@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { Selection } from "../../types/selection";
+import { ConfirmDialog } from "../Dialog";
 import styles from "../palette/Palette.module.css";
 
 export interface InspectorProps {
@@ -10,6 +11,8 @@ export interface InspectorProps {
   onChange: (code: string) => void;
   /** 이 요소에서 연결하기를 시작한다 (연결할 수 있는 요소만) */
   onStartConnect: () => void;
+  /** 요소를 지운 코드로 바꾸고 선택을 해제한다 */
+  onDelete: (code: string) => void;
 }
 
 export function InspectorTitle({ kind, name }: { kind: string; name: string }) {
@@ -85,6 +88,46 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       {label}
       {children}
     </div>
+  );
+}
+
+/**
+ * 요소 삭제 버튼. next 는 지운 뒤의 코드이고, 이 화면에서 지울 수 없는 요소면 null.
+ * 저장 전까지 서버에는 반영되지 않지만, 다른 수정과 섞이면 되돌리기 어려우므로 확인을 거친다.
+ */
+export function DeleteSection({
+  message,
+  next,
+  unsupported = "이 요소는 코드에서 직접 삭제해 주세요.",
+  onDelete,
+}: {
+  message: string;
+  next: string | null;
+  unsupported?: string;
+  onDelete: (code: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className={styles.actions}>
+        <span className={styles.hint}>{next === null ? unsupported : ""}</span>
+        <button type="button" className="btn btn-danger" disabled={next === null} onClick={() => setOpen(true)}>
+          삭제
+        </button>
+      </div>
+      <ConfirmDialog
+        open={open}
+        title="요소 삭제"
+        message={message}
+        confirmLabel="삭제"
+        danger
+        onConfirm={() => {
+          setOpen(false);
+          if (next !== null) onDelete(next);
+        }}
+        onCancel={() => setOpen(false)}
+      />
+    </>
   );
 }
 

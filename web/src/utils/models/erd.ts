@@ -1,6 +1,6 @@
 import { ERD_CARDINALITIES } from "../../components/palette/guides";
 import { quote } from "../mermaidCode";
-import { insertLineAfter, isCommentOrBlank, oneLine, replaceLine, replaceRange, splitLines, unquote } from "./common";
+import { insertLineAfter, isCommentOrBlank, oneLine, removeLines, replaceLine, replaceRange, splitLines, unquote } from "./common";
 import type { Line } from "./common";
 
 export type ErdKey = "PK" | "FK" | "UK";
@@ -152,4 +152,22 @@ export function setEntity(code: string, model: ErdModel, entity: ErdEntity, name
 
 export function connectErd(code: string, a: string, b: string): string {
   return insertLineAfter(code, null, relationLine("    ", a, "exactlyOne", "--", "zeroOrMore", b, ""));
+}
+
+export function deleteRelation(code: string, rel: ErdRelation): string {
+  return removeLines(code, [rel.line.index]);
+}
+
+/** 엔티티 블록과 이 엔티티가 들어간 관계를 지운다. */
+export function deleteEntity(code: string, model: ErdModel, name: string): string {
+  const idx = new Set<number>();
+  const e = model.entities.get(name);
+  if (e?.header) {
+    const end = e.footer?.index ?? e.header.index;
+    for (let i = e.header.index; i <= end; i++) idx.add(i);
+  }
+  for (const r of model.relations) {
+    if (r.a === name || r.b === name) idx.add(r.line.index);
+  }
+  return removeLines(code, idx);
 }

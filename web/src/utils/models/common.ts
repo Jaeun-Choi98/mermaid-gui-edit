@@ -61,3 +61,19 @@ export function isCommentOrBlank(text: string): boolean {
   const t = text.trim();
   return t === "" || t.startsWith("%%");
 }
+
+/** 줄 번호 → 그 자리에 둘 줄들. 빈 배열이면 그 줄을 지운다. */
+export function rewriteLines(code: string, edits: Map<number, string[]>): string {
+  if (edits.size === 0) return code;
+  const out: string[] = [];
+  code.split("\n").forEach((text, i) => {
+    const e = edits.get(i);
+    if (e) out.push(...e);
+    else out.push(text);
+  });
+  return out.join("\n");
+}
+
+export function removeLines(code: string, indices: Iterable<number>): string {
+  return rewriteLines(code, new Map([...indices].map((i) => [i, [] as string[]])));
+}

@@ -584,6 +584,10 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                         code={code}
                         selection={selection}
                         onChange={setCode}
+                        onDelete={(next) => {
+                          setCode(next);
+                          setSelection(null);
+                        }}
                         onStartConnect={() => canConnect(saved.type, selection) && setConnectFrom(selection)}
                       />
                     ) : (

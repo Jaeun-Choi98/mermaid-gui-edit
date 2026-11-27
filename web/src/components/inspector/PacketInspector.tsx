@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { parsePacket, setPacketBlock } from "../../utils/models/packet";
+import { deletePacketBlock, parsePacket, setPacketBlock } from "../../utils/models/packet";
 import type { PacketBlock } from "../../utils/models/packet";
 import { PACKET_FORMS } from "../palette/guides";
-import { InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
+import { DeleteSection, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
 import type { InspectorProps } from "./common";
 
 function BlockForm({ code, block, onChange }: { code: string; block: PacketBlock; onChange: (c: string) => void }) {
@@ -86,7 +86,7 @@ function BlockForm({ code, block, onChange }: { code: string; block: PacketBlock
   );
 }
 
-export function PacketInspector({ code, selection, onChange }: InspectorProps) {
+export function PacketInspector({ code, selection, onChange, onDelete }: InspectorProps) {
   const model = useMemo(() => parsePacket(code), [code]);
   if (selection.kind !== "item") return <NotFound />;
   const block = model.blocks[selection.index];
@@ -95,6 +95,11 @@ export function PacketInspector({ code, selection, onChange }: InspectorProps) {
     <div className={styles.palette}>
       <InspectorTitle kind="필드" name={`${block.label} (${block.start}–${block.end})`} />
       <BlockForm code={code} block={block} onChange={onChange} />
+      <DeleteSection
+        message={`"${block.label}" 필드를 삭제합니다. 뒤에 오는 필드는 비트 번호가 앞으로 당겨집니다.`}
+        next={deletePacketBlock(code, model, selection.index)}
+        onDelete={onDelete}
+      />
     </div>
   );
 }

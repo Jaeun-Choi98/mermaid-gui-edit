@@ -1,4 +1,4 @@
-import { insertLineAfter, insertLineBefore, isCommentOrBlank, oneLine, replaceLine, splitLines } from "./common";
+import { insertLineAfter, insertLineBefore, isCommentOrBlank, oneLine, removeLines, replaceLine, rewriteLines, splitLines } from "./common";
 import type { Line } from "./common";
 
 export interface SeqParticipant {
@@ -100,4 +100,33 @@ export function setNote(code: string, note: SeqNote, position: string, text: str
 
 export function connectSequence(code: string, from: string, to: string): string {
   return insertLineAfter(code, null, `    ${from}->>${to}: 메시지`);
+}
+
+/** 메시지나 노트처럼 한 줄짜리 요소를 지운다. */
+export function deleteSeqLine(code: string, line: Line): string {
+  return removeLines(code, [line.index]);
+}
+
+/**
+ * 참여자를 지운다: 선언 줄, 이 참여자가 보내거나 받는 메시지, activate/deactivate 줄,
+ * 이 참여자에 붙은 노트 (over A,B 노트는 대상에서만 뺀다).
+ */
+export function deleteParticipant(code: string, model: SeqModel, id: string): string {
+  const edits = new Map<number, string[]>();
+  const p = model.participants.get(id);
+  if (p?.decl) edits.set(p.decl.index, []);
+  for (const m of model.messages) {
+    if (m.from === id || m.to === id) edits.set(m.line.index, []);
+  }
+  for (const n of model.notes) {
+    const targets = n.targets.split(",").map((t) => t.trim());
+    if (!targets.includes(id)) continue;
+    const rest = targets.filter((t) => t !== id);
+    edits.set(n.line.index, rest.length ? [`${n.line.indent}Note ${n.position} ${rest.join(",")}: ${n.text}`] : []);
+  }
+  const ctrl = new RegExp(String.raw`^\s*(?:activate|deactivate|destroy)\s+${id}\s*$`, "u");
+  for (const line of splitLines(code)) {
+    if (ctrl.test(line.text)) edits.set(line.index, []);
+  }
+  return rewriteLines(code, edits);
 }

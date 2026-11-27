@@ -1,11 +1,15 @@
 import { useMemo } from "react";
-import { parseSequence, setMessage, setNote, setParticipant } from "../../utils/models/sequence";
+import { deleteParticipant, deleteSeqLine, parseSequence, setMessage, setNote, setParticipant } from "../../utils/models/sequence";
 import { SEQ_ACTIVATIONS, SEQ_MESSAGES, SEQ_NOTE_POSITIONS, SEQ_PARTICIPANTS } from "../palette/guides";
 import { OptionGroup } from "../palette/OptionGroup";
-import { ApplyField, ConnectButton, Field, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
+import { ApplyField, ConnectButton, DeleteSection, Field, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
 import type { InspectorProps } from "./common";
 
-export function SequenceInspector({ code, selection, onChange, onStartConnect }: InspectorProps) {
+function participantDeleteMessage(id: string, messages: number): string {
+  return `"${id}" 참여자를 삭제합니다.${messages ? ` 주고받는 메시지 ${messages}개도 함께 삭제됩니다.` : ""}`;
+}
+
+export function SequenceInspector({ code, selection, onChange, onStartConnect, onDelete }: InspectorProps) {
   const model = useMemo(() => parseSequence(code), [code]);
 
   if (selection.kind === "node") {
@@ -19,6 +23,11 @@ export function SequenceInspector({ code, selection, onChange, onStartConnect }:
         </Field>
         <ApplyField label="표시 이름" value={p.alias} placeholder="비우면 ID 표시" onApply={(v) => onChange(setParticipant(code, p, p.type, v))} />
         <ConnectButton onClick={onStartConnect}>메시지 연결하기</ConnectButton>
+        <DeleteSection
+          message={participantDeleteMessage(p.id, model.messages.filter((x) => x.from === p.id || x.to === p.id).length)}
+          next={deleteParticipant(code, model, p.id)}
+          onDelete={onDelete}
+        />
       </div>
     );
   }
@@ -49,6 +58,7 @@ export function SequenceInspector({ code, selection, onChange, onStartConnect }:
           <OptionGroup label="활성화" options={SEQ_ACTIVATIONS} value={m.activation} onChange={(a) => onChange(setMessage(code, m, m.arrow, a, m.text))} />
         </Field>
         <ApplyField label="내용" value={m.text} onApply={(v) => onChange(setMessage(code, m, m.arrow, m.activation, v))} />
+        <DeleteSection message={`"${m.from} → ${m.to}" 메시지를 삭제합니다.`} next={deleteSeqLine(code, m.line)} onDelete={onDelete} />
       </div>
     );
   }
@@ -63,6 +73,7 @@ export function SequenceInspector({ code, selection, onChange, onStartConnect }:
           <OptionGroup label="노트 위치" options={SEQ_NOTE_POSITIONS} value={n.position} onChange={(pos) => onChange(setNote(code, n, pos, n.text))} />
         </Field>
         <ApplyField label="내용" value={n.text} onApply={(v) => onChange(setNote(code, n, n.position, v))} />
+        <DeleteSection message="노트를 삭제합니다." next={deleteSeqLine(code, n.line)} onDelete={onDelete} />
       </div>
     );
   }
