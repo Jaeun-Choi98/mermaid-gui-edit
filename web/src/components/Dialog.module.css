@@ -52,23 +52,3 @@
   color: var(--color-danger);
   margin-left: 2px;
 }
-
-.radios {
-  display: flex;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.radios legend {
-  padding: 0;
-  margin-bottom: var(--space-1);
-  font-size: var(--text-sm);
-}
-
-.radios label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}

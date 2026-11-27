@@ -40,15 +40,16 @@ export function NewDiagramDialog({ open, busy, error, onSubmit, onCancel }: NewD
           </span>
           <input value={title} required maxLength={100} autoFocus onChange={(e) => setTitle(e.target.value)} />
         </label>
-        <fieldset className={styles.radios}>
-          <legend>종류</legend>
-          {TYPES.map((t) => (
-            <label key={t}>
-              <input type="radio" name="diagram-type" value={t} checked={type === t} onChange={() => setType(t)} />
-              {DIAGRAM_TYPE_LABEL[t]}
-            </label>
-          ))}
-        </fieldset>
+        <label className={styles.field}>
+          <span>종류</span>
+          <select value={type} onChange={(e) => setType(e.target.value as DiagramType)}>
+            {TYPES.map((t) => (
+              <option key={t} value={t}>
+                {DIAGRAM_TYPE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </label>
         {error && <p className={styles.error}>{error}</p>}
         <div className={styles.actions}>
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>
