@@ -221,19 +221,19 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
     return () => window.clearTimeout(t);
   }, [saveStatus]);
 
-  // 단축키: Ctrl/⌘+S 저장, Esc 연결하기 취소
+  // 단축키: Ctrl/⌘+S 저장, Esc 연결하기 취소 (MD 뷰어에서는 저장하지 않는다)
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        void save();
+        if (view === "diagram") void save();
       } else if (e.key === "Escape" && connectFrom) {
         setConnectFrom(null);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [save, connectFrom]);
+  }, [save, connectFrom, view]);
 
   // ---------- 새 다이어그램 ----------
   const [newOpen, setNewOpen] = useState(false);
