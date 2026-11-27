@@ -147,6 +147,10 @@ export function MarkdownViewer() {
   return (
     <div
       className={dragging ? `${styles.viewer} ${styles.dragging}` : styles.viewer}
+      onDragEnter={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
