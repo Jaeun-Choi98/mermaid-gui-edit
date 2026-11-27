@@ -1,0 +1,70 @@
+import { useMemo } from "react";
+import { parseSequence, setMessage, setNote, setParticipant } from "../../utils/models/sequence";
+import { SEQ_ACTIVATIONS, SEQ_MESSAGES, SEQ_NOTE_POSITIONS, SEQ_PARTICIPANTS } from "../palette/guides";
+import { OptionGroup } from "../palette/OptionGroup";
+import { ApplyField, ConnectButton, Field, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
+import type { InspectorProps } from "./common";
+
+export function SequenceInspector({ code, selection, onChange, onStartConnect }: InspectorProps) {
+  const model = useMemo(() => parseSequence(code), [code]);
+
+  if (selection.kind === "node") {
+    const p = model.participants.get(selection.id);
+    if (!p) return <NotFound />;
+    return (
+      <div className={styles.palette}>
+        <InspectorTitle kind="참여자" name={p.id} />
+        <Field label="종류">
+          <OptionGroup label="참여자 종류" options={SEQ_PARTICIPANTS} value={p.type} onChange={(t) => onChange(setParticipant(code, p, t, p.alias))} />
+        </Field>
+        <ApplyField label="표시 이름" value={p.alias} placeholder="비우면 ID 표시" onApply={(v) => onChange(setParticipant(code, p, p.type, v))} />
+        <ConnectButton onClick={onStartConnect}>메시지 연결하기</ConnectButton>
+      </div>
+    );
+  }
+
+  if (selection.kind === "edge") {
+    const m = model.messages[selection.index];
+    if (!m) return <NotFound />;
+    const arrowKey = SEQ_MESSAGES.find((x) => x.arrow === m.arrow)?.key ?? null;
+    return (
+      <div className={styles.palette}>
+        <InspectorTitle kind="메시지" name={`${m.from} → ${m.to}`} />
+        <Field label="메시지 종류">
+          <OptionGroup
+            label="메시지 종류"
+            grid
+            options={SEQ_MESSAGES}
+            value={arrowKey}
+            onChange={(key) => onChange(setMessage(code, m, SEQ_MESSAGES.find((x) => x.key === key)?.arrow ?? m.arrow, m.activation, m.text))}
+            renderOption={(o) => (
+              <>
+                <span className={styles.mono}>{o.arrow}</span>
+                <span>{o.name}</span>
+              </>
+            )}
+          />
+        </Field>
+        <Field label="활성화">
+          <OptionGroup label="활성화" options={SEQ_ACTIVATIONS} value={m.activation} onChange={(a) => onChange(setMessage(code, m, m.arrow, a, m.text))} />
+        </Field>
+        <ApplyField label="내용" value={m.text} onApply={(v) => onChange(setMessage(code, m, m.arrow, m.activation, v))} />
+      </div>
+    );
+  }
+
+  if (selection.kind === "note") {
+    const n = model.notes[selection.index];
+    if (!n) return <NotFound />;
+    return (
+      <div className={styles.palette}>
+        <InspectorTitle kind="노트" name={n.targets} />
+        <Field label="위치">
+          <OptionGroup label="노트 위치" options={SEQ_NOTE_POSITIONS} value={n.position} onChange={(pos) => onChange(setNote(code, n, pos, n.text))} />
+        </Field>
+        <ApplyField label="내용" value={n.text} onApply={(v) => onChange(setNote(code, n, n.position, v))} />
+      </div>
+    );
+  }
+  return <NotFound />;
+}

@@ -1,0 +1,131 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.zoomBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.zoomBar :global(.btn) {
+  min-width: 28px;
+  padding: 2px var(--space-2);
+}
+
+.zoomValue {
+  min-width: 56px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoomHint {
+  margin-left: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.svg {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: max-content;
+  padding: var(--space-4);
+}
+
+.svg svg {
+  display: block;
+}
+
+.error {
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.errorTitle {
+  color: var(--color-danger);
+}
+
+.errorMessage {
+  margin: var(--space-1) 0 0;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.connectHint {
+  padding: var(--space-1) var(--space-3);
+  border-left: 2px solid var(--color-primary);
+  font-size: var(--text-sm);
+}
+
+/* ---------- 클릭 가능한 요소와 선택 표시 ---------- */
+.interactive :global(.hit-area) {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14px;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.interactive :global(g.node),
+.interactive :global(.edgeLabel),
+.interactive :global(.statediagram-cluster),
+.interactive :global([data-et="participant"]),
+.interactive :global([data-et="life-line"]),
+.interactive :global([data-et="note"]),
+.interactive :global(text.messageText),
+.interactive :global(.timeline-node),
+.interactive :global(rect.packetBlock),
+.interactive :global(text.packetLabel) {
+  cursor: pointer;
+}
+
+.interactive :global(.is-selected rect),
+.interactive :global(.is-selected path),
+.interactive :global(.is-selected circle),
+.interactive :global(.is-selected polygon),
+.interactive :global(.is-selected ellipse),
+.interactive :global(.is-selected line),
+.interactive :global(path.is-selected),
+.interactive :global(line.is-selected),
+.interactive :global(rect.is-selected) {
+  stroke: var(--color-primary) !important;
+  stroke-width: 2px !important;
+}
+
+.interactive :global(text.is-selected) {
+  fill: var(--color-primary) !important;
+}
+
+.interactive :global(.is-source rect),
+.interactive :global(.is-source path),
+.interactive :global(.is-source circle),
+.interactive :global(.is-source polygon),
+.interactive :global(.is-source ellipse),
+.interactive :global(rect.is-source) {
+  stroke: var(--color-primary) !important;
+  stroke-width: 2px !important;
+  stroke-dasharray: 4 3;
+}

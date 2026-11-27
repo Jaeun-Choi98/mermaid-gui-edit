@@ -1,0 +1,27 @@
+.splitter {
+  position: relative;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* 가운데 1px 선만 보이고, 잡을 수 있는 영역은 8px */
+.splitter::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--color-border);
+}
+
+.splitter:hover::before,
+.splitter:focus-visible::before {
+  width: 2px;
+  background: var(--color-primary);
+}
+
+.splitter:focus-visible {
+  outline: none;
+}

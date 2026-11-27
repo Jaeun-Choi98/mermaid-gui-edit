@@ -1,0 +1,8 @@
+# 실제 설정/데이터/로그
+cmd/server/env.ini
+cmd/server/data/
+cmd/server/log/
+cmd/server/main
+
+# 프론트엔드
+web/node_modules/
