@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, CSSProperties, JSX } from "react";
 import {
   createDiagram,
@@ -37,6 +37,7 @@ import type { Selection } from "../types/selection";
 import { downloadJson, safeFileName } from "../utils/exportDiagram";
 import { formatDateTime } from "../utils/format";
 import { canConnect, connect } from "../utils/models/connect";
+import { fixActivations, unmatchedActivationLines } from "../utils/models/sequence";
 import { insertLines, TEMPLATE_CODE } from "../utils/mermaidCode";
 import styles from "./EditorPage.module.css";
 
@@ -421,6 +422,8 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
 
   // ---------- 렌더 ----------
   const Palette = saved ? PALETTES[saved.type] : null;
+  // Sequence: 코드를 직접 고쳐 짝이 없는 비활성화가 생기면 Mermaid 가 그리지 못하므로 알려 주고 정리할 수 있게 한다.
+  const unmatchedLines = useMemo(() => (saved?.type === "sequence" ? unmatchedActivationLines(code) : []), [saved?.type, code]);
   const fileBusy = fileNotice?.kind === "busy";
 
   return (
@@ -641,6 +644,16 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                     </button>
                   </div>
                 </div>
+                {unmatchedLines.length > 0 && (
+                  <div className={styles.fixBar} role="alert">
+                    <span>
+                      {`활성화되지 않은 참여자를 비활성화하는 줄이 있습니다 (${unmatchedLines.map((i) => `${i + 1}번째`).join(", ")} 줄).`}
+                    </span>
+                    <button type="button" className="btn" onClick={() => setCode(fixActivations(code))} title="짝이 없는 '-'와 deactivate 줄만 정리합니다">
+                      자동 정리
+                    </button>
+                  </div>
+                )}
                 <div className={styles.previewBody}>
                   <MermaidPreview code={code} type={saved.type} selection={selection} connectSource={connectFrom} onPick={onPick} />
                 </div>

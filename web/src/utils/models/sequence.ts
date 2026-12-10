@@ -126,6 +126,13 @@ export function fixActivations(code: string): string {
   return rewriteLines(code, edits);
 }
 
+/** 짝이 없는 비활성화가 있는 줄 번호 (0부터). 없으면 빈 배열 */
+export function unmatchedActivationLines(code: string): number[] {
+  const lines: number[] = [];
+  walkActivations(code, Infinity, (line) => lines.push(line.index));
+  return lines;
+}
+
 /** stopAt 번째 줄 바로 앞에서 id 가 몇 번 활성화되어 있는지. 0 이면 비활성화할 수 없다. */
 export function activeCountBefore(code: string, stopAt: number, id: string): number {
   return walkActivations(code, stopAt, () => undefined).get(id) ?? 0;
