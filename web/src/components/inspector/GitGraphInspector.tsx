@@ -18,6 +18,13 @@ function commitName(c: GitCommit): string {
   return c.id || "(자동 id)";
 }
 
+/** 지운 뒤 함께 없어지는 병합 개수 (지우는 요소 자신 제외) */
+function extraMerges(before: string, after: string | null, self: number): number {
+  if (after === null) return 0;
+  const count = (c: string) => parseGitGraph(c).commits.filter((x) => x.kind === "merge").length;
+  return Math.max(0, count(before) - count(after) - self);
+}
+
 export function GitGraphInspector({ code, selection, onChange, onDelete }: InspectorProps) {
   const model = useMemo(() => parseGitGraph(code), [code]);
 
@@ -26,6 +33,9 @@ export function GitGraphInspector({ code, selection, onChange, onDelete }: Inspe
     if (!b) return <NotFound />;
     const isMain = b.name === GIT_MAIN;
     const count = model.commits.filter((c) => c.branch === b.name).length;
+    const branchNext = isMain ? null : deleteGitBranch(code, model, b.name);
+    const ownMerges = model.commits.filter((x) => x.kind === "merge" && (x.target === b.name || x.branch === b.name)).length;
+    const branchExtra = extraMerges(code, branchNext, ownMerges);
     return (
       <div className={styles.palette}>
         <InspectorTitle kind="브랜치" name={b.name} />
@@ -47,8 +57,8 @@ export function GitGraphInspector({ code, selection, onChange, onDelete }: Inspe
               onApply={(v) => onChange(renameGitBranch(code, b.name, v.trim()))}
             />
             <DeleteSection
-              message={`"${b.name}" 브랜치를 삭제합니다. 이 브랜치의 커밋 ${count}개와 이 브랜치를 합치는 병합도 함께 삭제됩니다.`}
-              next={deleteGitBranch(code, model, b.name)}
+              message={`"${b.name}" 브랜치를 삭제합니다. 이 브랜치의 커밋 ${count}개와 이 브랜치를 합치는 병합도 함께 삭제됩니다.${branchExtra ? ` 합칠 새 커밋이 없어지는 다른 병합 ${branchExtra}개도 삭제됩니다.` : ""}`}
+              next={branchNext}
               unsupported="이 브랜치에서 만든 브랜치나 체리픽이 있어서 코드에서 직접 삭제해 주세요."
               onDelete={onDelete}
             />
@@ -61,6 +71,8 @@ export function GitGraphInspector({ code, selection, onChange, onDelete }: Inspe
   if (selection.kind !== "item") return <NotFound />;
   const c = model.commits[selection.index];
   if (!c) return <NotFound />;
+  const next = deleteGitCommit(code, model, c);
+  const extra = extraMerges(code, next, c.kind === "merge" ? 1 : 0);
   const usedIds = new Set(model.commits.filter((o) => o !== c).map((o) => o.id).filter(Boolean));
   const apply = (patch: Partial<{ id: string; type: GitCommit["type"]; tag: string }>) => {
     const v = { id: c.id, type: c.type, tag: c.tag, ...patch };
@@ -87,8 +99,8 @@ export function GitGraphInspector({ code, selection, onChange, onDelete }: Inspe
       )}
       <ApplyField label={GIT_GUIDES.tag.name} value={c.tag} placeholder="비우면 태그 없음" onApply={(v) => apply({ tag: v })} />
       <DeleteSection
-        message={`${KIND_NAME[c.kind]}을 삭제합니다: ${commitName(c)}`}
-        next={deleteGitCommit(code, model, c)}
+        message={`${KIND_NAME[c.kind]}을 삭제합니다: "${commitName(c)}".${extra ? ` 합칠 새 커밋이 없어지는 병합 ${extra}개도 함께 삭제됩니다.` : ""}`}
+        next={next}
         unsupported="다른 곳에서 체리픽하는 커밋이라 코드에서 직접 삭제해 주세요."
         onDelete={onDelete}
       />

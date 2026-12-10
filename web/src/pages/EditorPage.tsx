@@ -37,6 +37,7 @@ import type { Selection } from "../types/selection";
 import { downloadJson, safeFileName } from "../utils/exportDiagram";
 import { formatDateTime } from "../utils/format";
 import { canConnect, connect } from "../utils/models/connect";
+import { invalidMerges, removeInvalidMerges } from "../utils/models/gitgraph";
 import { fixActivations, unmatchedActivationLines } from "../utils/models/sequence";
 import { insertLines, TEMPLATE_CODE } from "../utils/mermaidCode";
 import styles from "./EditorPage.module.css";
@@ -423,7 +424,18 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
   // ---------- 렌더 ----------
   const Palette = saved ? PALETTES[saved.type] : null;
   // Sequence: 코드를 직접 고쳐 짝이 없는 비활성화가 생기면 Mermaid 가 그리지 못하므로 알려 주고 정리할 수 있게 한다.
-  const unmatchedLines = useMemo(() => (saved?.type === "sequence" ? unmatchedActivationLines(code) : []), [saved?.type, code]);
+  // Git Graph: 새 커밋이 없는 브랜치를 병합하는 줄도 같은 방식으로 알려 준다.
+  const codeIssue = useMemo(() => {
+    if (saved?.type === "sequence") {
+      const lines = unmatchedActivationLines(code);
+      return lines.length ? { message: "활성화되지 않은 참여자를 비활성화하는 줄이 있습니다", lines, fix: fixActivations, fixTitle: "짝이 없는 '-'와 deactivate 줄만 정리합니다" } : null;
+    }
+    if (saved?.type === "gitgraph") {
+      const lines = invalidMerges(code).map((i) => i.line.index);
+      return lines.length ? { message: "합칠 새 커밋이 없는 브랜치를 병합하는 줄이 있습니다", lines, fix: removeInvalidMerges, fixTitle: "그 merge 줄만 지웁니다" } : null;
+    }
+    return null;
+  }, [saved?.type, code]);
   const fileBusy = fileNotice?.kind === "busy";
 
   return (
@@ -644,12 +656,10 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                     </button>
                   </div>
                 </div>
-                {unmatchedLines.length > 0 && (
+                {codeIssue && (
                   <div className={styles.fixBar} role="alert">
-                    <span>
-                      {`활성화되지 않은 참여자를 비활성화하는 줄이 있습니다 (${unmatchedLines.map((i) => `${i + 1}번째`).join(", ")} 줄).`}
-                    </span>
-                    <button type="button" className="btn" onClick={() => setCode(fixActivations(code))} title="짝이 없는 '-'와 deactivate 줄만 정리합니다">
+                    <span>{`${codeIssue.message} (${codeIssue.lines.map((i) => `${i + 1}번째`).join(", ")} 줄).`}</span>
+                    <button type="button" className="btn" onClick={() => setCode(codeIssue.fix(code))} title={codeIssue.fixTitle}>
                       자동 정리
                     </button>
                   </div>

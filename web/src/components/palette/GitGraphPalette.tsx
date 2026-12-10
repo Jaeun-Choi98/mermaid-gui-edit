@@ -6,6 +6,7 @@ import {
   commitLine,
   GIT_BRANCH_PATTERN,
   mergeLine,
+  mergeProblemAt,
   parseGitGraph,
   setGitDirection,
 } from "../../utils/models/gitgraph";
@@ -91,7 +92,10 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
   // 병합
   const [merge, setMerge] = useState("");
   const [mergeTag, setMergeTag] = useState("");
-  const mergeTarget = others.includes(merge) ? merge : (others[0] ?? "");
+  // 코드 끝에 넣으므로 끝에서 병합할 수 있는지 본다 (새 커밋이 없으면 Mermaid 가 그리지 못함).
+  const mergeProblems = new Map(others.map((b) => [b, mergeProblemAt(code, b)]));
+  const mergeable = others.filter((b) => !mergeProblems.get(b));
+  const mergeTarget = mergeable.includes(merge) ? merge : (mergeable[0] ?? "");
   const addMerge = (e: FormEvent) => {
     e.preventDefault();
     if (!mergeTarget) return;
@@ -189,8 +193,8 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
               {`${current}에 합칠 브랜치`}
               <select value={mergeTarget} onChange={(e) => setMerge(e.target.value)}>
                 {others.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
+                  <option key={b} value={b} disabled={!!mergeProblems.get(b)}>
+                    {mergeProblems.get(b) ? `${b} (새 커밋 없음)` : b}
                   </option>
                 ))}
               </select>
@@ -203,9 +207,12 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
         ) : (
           <p className={styles.hint}>합칠 다른 브랜치가 없습니다.</p>
         )}
+        {others.length > 0 && !mergeable.length && (
+          <p className={styles.hint}>{`${current}로 합칠 새 커밋이 있는 브랜치가 없습니다. 합칠 브랜치에 커밋을 먼저 추가해 주세요.`}</p>
+        )}
         <div className={styles.actions}>
           <span />
-          <AddButton disabled={!others.length} />
+          <AddButton disabled={!mergeTarget} />
         </div>
       </form>
 

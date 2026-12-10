@@ -186,10 +186,10 @@ export function setGitCommit(code: string, model: GitModel, c: GitCommit, id: st
   return rewriteLines(code, edits);
 }
 
-/** 커밋 줄을 지운다. 다른 곳에서 cherry-pick 하는 커밋이면 null. */
+/** 커밋 줄을 지운다. 그 때문에 합칠 새 커밋이 없어진 병합도 지운다. 다른 곳에서 cherry-pick 하는 커밋이면 null. */
 export function deleteGitCommit(code: string, model: GitModel, c: GitCommit): string | null {
   if (c.id && model.commits.some((o) => o.kind === "cherry-pick" && o.target === c.id)) return null;
-  return rewriteLines(code, new Map([[c.line.index, []]]));
+  return withMergesCleaned(code, rewriteLines(code, new Map([[c.line.index, []]])));
 }
 
 function nameRe(name: string): string {
@@ -241,5 +241,99 @@ export function deleteGitBranch(code: string, model: GitModel, name: string): st
     }
     if (current === name && (COMMIT.test(t) || MERGE.test(t) || CHERRY.test(t))) edits.set(line.index, []);
   }
-  return rewriteLines(code, edits);
+  return withMergesCleaned(code, rewriteLines(code, edits));
+}
+
+// ---------- 병합 검사 ----------
+// Mermaid 는 아래 경우 merge 에서 오류를 내고 다이어그램 전체를 그리지 못한다.
+// 같은 규칙으로 코드를 따라가며 미리 찾는다.
+
+export interface MergeIssue {
+  line: Line;
+  branch: string;
+  message: string;
+}
+
+interface GitState {
+  /** 브랜치 → 머리 커밋이 올라간 브랜치 이름 (커밋이 없으면 null) */
+  heads: Map<string, { seq: number; branch: string } | null>;
+  current: string;
+  head: { seq: number; branch: string } | null;
+  seq: number;
+}
+
+function mergeError(st: GitState, target: string): string {
+  const cur = st.heads.get(st.current) ?? null;
+  const other = st.heads.get(target);
+  if (target === st.current) return "현재 브랜치 자신은 병합할 수 없습니다.";
+  if (!cur) return `${st.current}에 커밋이 없어 병합할 수 없습니다.`;
+  if (other === undefined) return `${target} 브랜치가 없습니다.`;
+  if (!other || other === cur || cur.branch === target) return `${target}에 ${st.current}로 합칠 새 커밋이 없습니다.`;
+  return "";
+}
+
+/**
+ * 코드 순서대로 브랜치 머리를 따라간다. stopAt 번째 줄 앞에서 멈춘다.
+ * 잘못된 merge 는 onInvalid 에 알리고 없는 것으로 치고 계속한다 (자동 정리한 결과와 같게).
+ */
+function walkGit(code: string, stopAt: number, onInvalid: (issue: MergeIssue) => void): GitState {
+  const st: GitState = { heads: new Map([[GIT_MAIN, null]]), current: GIT_MAIN, head: null, seq: 0 };
+  const add = () => {
+    const c = { seq: st.seq++, branch: st.current };
+    st.head = c;
+    st.heads.set(st.current, c);
+  };
+  for (const line of splitLines(code)) {
+    if (line.index >= stopAt) break;
+    const t = line.text;
+    if (isCommentOrBlank(t)) continue;
+    if (COMMIT.test(t) || CHERRY.test(t)) {
+      add();
+      continue;
+    }
+    let m = BRANCH.exec(t);
+    if (m) {
+      const name = unq(m[1]);
+      if (!st.heads.has(name)) st.heads.set(name, st.head);
+      st.current = name;
+      continue;
+    }
+    m = CHECKOUT.exec(t);
+    if (m) {
+      st.current = unq(m[1]);
+      st.head = st.heads.get(st.current) ?? null;
+      continue;
+    }
+    m = MERGE.exec(t);
+    if (m) {
+      const target = unq(m[1]);
+      const message = mergeError(st, target);
+      if (message) onInvalid({ line, branch: target, message });
+      else add();
+    }
+  }
+  return st;
+}
+
+/** 코드 끝(또는 stopAt 줄 앞)에서 target 을 병합하면 생기는 문제. 문제없으면 빈 문자열 */
+export function mergeProblemAt(code: string, target: string, stopAt = Infinity): string {
+  return mergeError(walkGit(code, stopAt, () => undefined), target);
+}
+
+/** Mermaid 가 오류를 낼 merge 줄들 */
+export function invalidMerges(code: string): MergeIssue[] {
+  const issues: MergeIssue[] = [];
+  walkGit(code, Infinity, (i) => issues.push(i));
+  return issues;
+}
+
+/** 잘못된 merge 줄을 지운다. */
+export function removeInvalidMerges(code: string): string {
+  const issues = invalidMerges(code);
+  return issues.length ? rewriteLines(code, new Map(issues.map((i) => [i.line.index, [] as string[]]))) : code;
+}
+
+/** 지우기 전 코드에 문제가 없었으면, 지운 뒤 생긴 잘못된 merge 도 함께 지운다. */
+function withMergesCleaned(before: string, after: string): string {
+  return invalidMerges(before).length ? after : removeInvalidMerges(after);
 }
