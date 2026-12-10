@@ -7,8 +7,8 @@ import styles from "../palette/Palette.module.css";
 export interface InspectorProps {
   code: string;
   selection: Selection;
-  /** 코드 전체를 바꾼다 */
-  onChange: (code: string) => void;
+  /** 코드 전체를 바꾼다. 이름 변경처럼 선택한 요소의 id 가 바뀌면 새 선택도 넘긴다. */
+  onChange: (code: string, nextSelection?: Selection) => void;
   /** 이 요소에서 연결하기를 시작한다 (연결할 수 있는 요소만) */
   onStartConnect: () => void;
   /** 요소를 지운 코드로 바꾸고 선택을 해제한다 */

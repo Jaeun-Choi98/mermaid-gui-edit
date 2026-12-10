@@ -640,7 +640,10 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                         type={saved.type}
                         code={code}
                         selection={selection}
-                        onChange={setCode}
+                        onChange={(next, nextSelection) => {
+                          setCode(next);
+                          if (nextSelection) setSelection(nextSelection);
+                        }}
                         onDelete={(next) => {
                           setCode(next);
                           setSelection(null);

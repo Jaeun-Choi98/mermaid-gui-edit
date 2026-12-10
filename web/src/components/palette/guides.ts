@@ -208,10 +208,9 @@ export const GIT_COMMIT_TYPES: (Guide & { key: "NORMAL" | "REVERSE" | "HIGHLIGHT
 ];
 
 export const GIT_GUIDES = {
-  commit: { name: "커밋", meaning: "현재 브랜치에 변경을 기록. id를 적어 두면 cherry-pick 할 때 쓸 수 있음", syntax: 'commit id: "로그인 추가" tag: "v1.0"' },
-  branch: { name: "브랜치 만들기", meaning: "현재 위치에서 새 브랜치를 만들고 바로 그 브랜치로 이동", syntax: "branch develop" },
+  commit: { name: "커밋", meaning: "현재 브랜치에 변경을 기록. id를 적어 두면 미리보기와 시작 커밋 목록에서 알아보기 쉬움", syntax: 'commit id: "로그인 추가" tag: "v1.0"' },
+  branch: { name: "브랜치 만들기", meaning: "현재 위치나 고른 커밋에서 새 브랜치를 만들고 바로 그 브랜치로 이동", syntax: "branch develop" },
   checkout: { name: "브랜치 이동", meaning: "이후 커밋이 올라갈 브랜치를 바꿈", syntax: "checkout main" },
   merge: { name: "병합", meaning: "다른 브랜치를 현재 브랜치로 합침. 합칠 브랜치에 새 커밋이 있어야 함", syntax: "merge develop" },
-  cherryPick: { name: "체리픽", meaning: "다른 브랜치의 커밋 하나를 현재 브랜치로 가져옴. id를 지정한 커밋만 가능", syntax: 'cherry-pick id: "핫픽스"' },
   tag: { name: "태그", meaning: "버전 등 커밋에 붙이는 이름표", syntax: 'commit tag: "v1.0"' },
 } satisfies Record<string, Guide>;

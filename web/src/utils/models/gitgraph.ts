@@ -1,4 +1,4 @@
-import { insertLineAfter, isCommentOrBlank, oneLine, replaceLine, rewriteLines, splitLines } from "./common";
+import { insertLineAfter, oneLine, replaceLine, rewriteLines, splitLines } from "./common";
 import type { Line } from "./common";
 
 /**
@@ -33,6 +33,10 @@ export interface GitBranch {
 
 export interface GitModel {
   header: Line | null;
+  /** 기본 브랜치 이름 (mainBranchName 설정, 없으면 main) */
+  main: string;
+  /** mainBranchName 을 정한 줄 (%%{init}%% 또는 frontmatter). 없으면 null */
+  mainLine: Line | null;
   direction: GitDirection;
   branches: Map<string, GitBranch>;
   commits: GitCommit[];
@@ -41,6 +45,7 @@ export interface GitModel {
 }
 
 export const GIT_MAIN = "main";
+const MAIN_NAME = /(\bmainBranchName["']?\s*:\s*["']?)([^"',}\s]+)/;
 /** 브랜치 이름: 공백/따옴표/콜론 없이 */
 export const GIT_BRANCH_PATTERN = /^[^\s":]+$/;
 
@@ -51,6 +56,41 @@ const BRANCH = new RegExp(String.raw`^\s*branch\s+${NAME}(.*)$`);
 const CHECKOUT = new RegExp(String.raw`^\s*(?:checkout|switch)\s+${NAME}\s*$`);
 const MERGE = new RegExp(String.raw`^\s*merge\s+${NAME}(.*)$`);
 const CHERRY = /^\s*cherry-pick\b(.*)$/;
+
+/**
+ * 그래프 본문 줄과 기본 브랜치 이름.
+ * 맨 앞 frontmatter(--- ... ---)와 %% 줄은 본문이 아니지만, 거기 적힌 mainBranchName 은 읽는다.
+ */
+function gitLines(code: string): { lines: Line[]; main: string; mainLine: Line | null } {
+  const lines: Line[] = [];
+  let main = GIT_MAIN;
+  let mainLine: Line | null = null;
+  let front: "before" | "in" | "after" = "before";
+  for (const line of splitLines(code)) {
+    const t = line.text.trim();
+    if (front === "before") {
+      if (t === "") continue;
+      if (t === "---") {
+        front = "in";
+        continue;
+      }
+      front = "after";
+    } else if (front === "in" && t === "---") {
+      front = "after";
+      continue;
+    }
+    if (front === "in" || t.startsWith("%%")) {
+      const m = MAIN_NAME.exec(line.text);
+      if (m && !mainLine) {
+        main = m[2];
+        mainLine = line;
+      }
+      continue;
+    }
+    if (t !== "") lines.push(line);
+  }
+  return { lines, main, mainLine };
+}
 
 function unq(name: string): string {
   return name.startsWith('"') ? name.slice(1, -1) : name;
@@ -66,15 +106,15 @@ function typeOf(rest: string): GitCommitType {
 }
 
 export function parseGitGraph(code: string): GitModel {
-  const branches = new Map<string, GitBranch>([[GIT_MAIN, { name: GIT_MAIN, line: null, parent: null }]]);
+  const { lines, main, mainLine } = gitLines(code);
+  const branches = new Map<string, GitBranch>([[main, { name: main, line: null, parent: null }]]);
   const commits: GitCommit[] = [];
   let header: Line | null = null;
   let direction: GitDirection = "LR";
-  let current = GIT_MAIN;
+  let current = main;
 
-  for (const line of splitLines(code)) {
+  for (const line of lines) {
     const t = line.text;
-    if (isCommentOrBlank(t)) continue;
     let m = HEADER.exec(t);
     if (m && !header) {
       header = line;
@@ -108,7 +148,7 @@ export function parseGitGraph(code: string): GitModel {
       commits.push({ line, kind: "cherry-pick", branch: current, id: "", type: "NORMAL", tag: attr(m[1], "tag"), target: attr(m[1], "id") });
     }
   }
-  return { header, direction, branches, commits, current };
+  return { header, main, mainLine, direction, branches, commits, current };
 }
 
 function clean(text: string): string {
@@ -134,10 +174,6 @@ export function commitLine(id: string, type: GitCommitType, tag: string): string
 
 export function mergeLine(branch: string, tag: string): string {
   return withAttrs(`merge ${branch}`, commitAttrs("", "NORMAL", tag));
-}
-
-export function cherryPickLine(id: string, tag: string): string {
-  return withAttrs(`cherry-pick id: "${clean(id)}"`, clean(tag) ? `tag: "${clean(tag)}"` : "");
 }
 
 /** 코드 맨 끝에 줄을 붙인다. gitGraph 는 줄 순서가 곧 브랜치 흐름이라 커서 위치가 아닌 끝에 넣는다. */
@@ -213,14 +249,14 @@ export function renameGitBranch(code: string, from: string, to: string): string 
  */
 export function deleteGitBranch(code: string, model: GitModel, name: string): string | null {
   const b = model.branches.get(name);
-  if (!b?.line || name === GIT_MAIN) return null;
+  if (!b?.line || name === model.main) return null;
   if ([...model.branches.values()].some((o) => o.parent === name)) return null;
   const ids = new Set(model.commits.filter((c) => c.branch === name && c.id).map((c) => c.id));
   if (model.commits.some((c) => c.kind === "cherry-pick" && ids.has(c.target))) return null;
 
   const edits = new Map<number, string[]>();
-  let current = GIT_MAIN;
-  for (const line of splitLines(code)) {
+  let current = model.main;
+  for (const line of gitLines(code).lines) {
     const t = line.text;
     let m = BRANCH.exec(t);
     if (m) {
@@ -242,6 +278,32 @@ export function deleteGitBranch(code: string, model: GitModel, name: string): st
     if (current === name && (COMMIT.test(t) || MERGE.test(t) || CHERRY.test(t))) edits.set(line.index, []);
   }
   return withMergesCleaned(code, rewriteLines(code, edits));
+}
+
+const MAIN_DIRECTIVE = (name: string) => `%%{init: {"gitGraph": {"mainBranchName": "${name}"}}}%%`;
+
+/**
+ * 기본 브랜치 이름을 바꾼다: mainBranchName 설정과 checkout / merge 줄.
+ * 설정 줄이 없으면 맨 위에 %%{init}%% 줄을 넣고, main 으로 되돌리면 그 줄을 뺀다.
+ */
+export function renameGitMain(code: string, model: GitModel, to: string): string {
+  const renamed = renameGitBranch(code, model.main, to);
+  const ml = model.mainLine;
+  if (!ml) return to === GIT_MAIN ? renamed : `${MAIN_DIRECTIVE(to)}\n${renamed}`;
+  if (to === GIT_MAIN && ml.text.trim() === MAIN_DIRECTIVE(model.main)) return rewriteLines(renamed, new Map([[ml.index, []]]));
+  return rewriteLines(renamed, new Map([[ml.index, [ml.text.replace(MAIN_NAME, `$1${to}`)]]]));
+}
+
+/**
+ * c 커밋 시점에서 새 브랜치를 만든다.
+ * c 줄 바로 뒤에 branch 줄과 원래 브랜치로 돌아가는 checkout 줄을 넣어 그 뒤 흐름은 그대로 두고,
+ * 코드 끝에 새 브랜치로 이동하는 줄을 붙여 이어서 추가하는 커밋이 c 에서 이어지게 한다.
+ */
+export function branchFromCommit(code: string, c: GitCommit, name: string): string {
+  // c 뒤에 아무 줄도 없으면 코드 끝에서 만드는 것과 같다.
+  if (!gitLines(code).lines.some((l) => l.index > c.line.index)) return appendGitLine(code, `branch ${name}`);
+  const at = rewriteLines(code, new Map([[c.line.index, [c.line.text, `${c.line.indent}branch ${name}`, `${c.line.indent}checkout ${c.branch}`]]]));
+  return appendGitLine(at, `checkout ${name}`);
 }
 
 // ---------- 오류 검사 ----------
@@ -304,7 +366,8 @@ function withoutId(text: string): string {
  * 문제가 있는 줄은 onIssue 에 알리고, 자동 정리한 것으로 치고 계속한다.
  */
 function walkGit(code: string, stopAt: number, onIssue: (issue: GitIssue) => void): GitState {
-  const st: GitState = { commits: new Map(), heads: new Map([[GIT_MAIN, null]]), current: GIT_MAIN, head: null, seq: 0 };
+  const { lines, main } = gitLines(code);
+  const st: GitState = { commits: new Map(), heads: new Map([[main, null]]), current: main, head: null, seq: 0 };
   const add = (id: string, merge: boolean, extraParent?: string) => {
     const parents = [st.head?.id, extraParent].filter((p): p is string => !!p);
     const c: SimCommit = { id: id || `#${st.seq}`, branch: st.current, merge, parents };
@@ -322,10 +385,9 @@ function walkGit(code: string, stopAt: number, onIssue: (issue: GitIssue) => voi
     st.head = st.heads.get(name) ?? null;
   };
 
-  for (const line of splitLines(code)) {
+  for (const line of lines) {
     if (line.index >= stopAt) break;
     const t = line.text;
-    if (isCommentOrBlank(t)) continue;
     let m = COMMIT.exec(t);
     if (m) {
       add(attr(m[1], "id"), false);
@@ -378,11 +440,6 @@ function walkGit(code: string, stopAt: number, onIssue: (issue: GitIssue) => voi
 /** 코드 끝(또는 stopAt 줄 앞)에서 target 을 병합하면 생기는 문제. 문제없으면 빈 문자열 */
 export function mergeProblemAt(code: string, target: string, stopAt = Infinity): string {
   return mergeError(walkGit(code, stopAt, () => undefined), target);
-}
-
-/** 코드 끝(또는 stopAt 줄 앞)에서 id 커밋을 cherry-pick 하면 생기는 문제. 문제없으면 빈 문자열 */
-export function cherryPickProblemAt(code: string, id: string, stopAt = Infinity): string {
-  return cherryPickError(walkGit(code, stopAt, () => undefined), id, "");
 }
 
 /** Mermaid 가 오류를 낼 줄들 */

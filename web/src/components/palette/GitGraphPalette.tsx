@@ -2,16 +2,15 @@ import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
   appendGitLine,
-  cherryPickLine,
+  branchFromCommit,
   commitLine,
   GIT_BRANCH_PATTERN,
   mergeLine,
-  cherryPickProblemAt,
   mergeProblemAt,
   parseGitGraph,
   setGitDirection,
 } from "../../utils/models/gitgraph";
-import type { GitCommitType } from "../../utils/models/gitgraph";
+import type { GitCommit, GitCommitType } from "../../utils/models/gitgraph";
 import { GuideTip, Tooltip } from "../Tooltip";
 import type { Guide } from "./guides";
 import { GIT_COMMIT_TYPES, GIT_DIRECTIONS, GIT_GUIDES } from "./guides";
@@ -42,8 +41,6 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
   const current = model.current;
   const others = [...model.branches.keys()].filter((b) => b !== current);
   const usedIds = new Set(model.commits.map((c) => c.id).filter(Boolean));
-  // 코드 끝에 넣으므로 끝에서 가져올 수 있는 커밋만 (같은 브랜치, 현재 브랜치에 커밋 없음 등은 Mermaid 가 그리지 못함).
-  const pickable = model.commits.filter((c) => c.kind === "commit" && c.id && !cherryPickProblemAt(code, c.id));
   const append = (line: string) => onReplaceCode(appendGitLine(code, line));
 
   // 커밋
@@ -64,9 +61,11 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
     setCError("");
   };
 
-  // 브랜치 만들기
+  // 브랜치 만들기: 시작 커밋을 고르지 않으면 코드 끝(현재 브랜치의 마지막 커밋)에서 만든다.
   const [branch, setBranch] = useState("");
+  const [from, setFrom] = useState("");
   const [bError, setBError] = useState("");
+  const fromCommit: GitCommit | undefined = from === "" ? undefined : model.commits[Number(from)];
   const addBranch = (e: FormEvent) => {
     e.preventDefault();
     const b = branch.trim();
@@ -78,8 +77,9 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
       setBError("이미 있는 브랜치입니다.");
       return;
     }
-    append(`branch ${b}`);
+    onReplaceCode(fromCommit ? branchFromCommit(code, fromCommit, b) : appendGitLine(code, `branch ${b}`));
     setBranch("");
+    setFrom("");
     setBError("");
   };
 
@@ -103,17 +103,6 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
     if (!mergeTarget) return;
     append(mergeLine(mergeTarget, mergeTag));
     setMergeTag("");
-  };
-
-  // 체리픽
-  const [pick, setPick] = useState("");
-  const [pickTag, setPickTag] = useState("");
-  const pickTarget = pickable.some((c) => c.id === pick) ? pick : (pickable[0]?.id ?? "");
-  const addPick = (e: FormEvent) => {
-    e.preventDefault();
-    if (!pickTarget) return;
-    append(cherryPickLine(pickTarget, pickTag));
-    setPickTag("");
   };
 
   return (
@@ -158,9 +147,20 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
           </span>
           <input value={branch} required placeholder="예: develop" onChange={(e) => setBranch(e.target.value)} />
         </label>
+        <label className={styles.field}>
+          시작 커밋
+          <select value={fromCommit ? from : ""} onChange={(e) => setFrom(e.target.value)}>
+            <option value="">{`${current}의 마지막 커밋 (현재 위치)`}</option>
+            {model.commits.map((c, i) => (
+              <option key={c.line.index} value={String(i)}>
+                {`${i + 1}. ${c.branch} · ${c.id || (c.kind === "merge" ? `${c.target} 병합` : "id 없음")}`}
+              </option>
+            ))}
+          </select>
+        </label>
         {bError && <div className={styles.error}>{bError}</div>}
         <div className={styles.actions}>
-          <span className={styles.hint}>만든 뒤 그 브랜치로 이동합니다.</span>
+          <span className={styles.hint}>만든 뒤 그 브랜치로 이동합니다. 이어서 추가하는 커밋은 시작 커밋 뒤에 붙습니다.</span>
           <AddButton />
         </div>
       </form>
@@ -218,33 +218,6 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
         </div>
       </form>
 
-      <form className={styles.section} onSubmit={addPick}>
-        <Title guide={GIT_GUIDES.cherryPick}>체리픽</Title>
-        {pickable.length ? (
-          <div className={styles.row}>
-            <label className={styles.field}>
-              가져올 커밋
-              <select value={pickTarget} onChange={(e) => setPick(e.target.value)}>
-                {pickable.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {`${c.id} (${c.branch})`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={styles.field}>
-              태그
-              <input value={pickTag} onChange={(e) => setPickTag(e.target.value)} />
-            </label>
-          </div>
-        ) : (
-          <p className={styles.hint}>가져올 수 있는 커밋이 없습니다. 다른 브랜치에 id를 지정한 커밋이 있고, 현재 브랜치에도 커밋이 있어야 합니다.</p>
-        )}
-        <div className={styles.actions}>
-          <span />
-          <AddButton disabled={!pickable.length} />
-        </div>
-      </form>
     </div>
   );
 }
