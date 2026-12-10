@@ -11,3 +11,10 @@ export function formatDateTime(iso: string): string {
     `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
   );
 }
+
+const numberFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
+
+/** 천 단위 콤마 (소수점 버림) */
+export function formatNumber(n: number): string {
+  return numberFormat.format(Math.floor(n));
+}

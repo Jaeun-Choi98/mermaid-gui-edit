@@ -13,6 +13,8 @@ import type { UserInfo } from "../api/auth";
 import { errorMessage } from "../api/client";
 import { ConfirmDialog } from "../components/Dialog";
 import { DiagramList } from "../components/DiagramList";
+import { ExportDialog } from "../components/ExportDialog";
+import type { ExportKind } from "../components/ExportDialog";
 import type { ListState } from "../components/DiagramList";
 import { Inspector } from "../components/inspector/Inspector";
 import { MarkdownViewer } from "../components/MarkdownViewer";
@@ -32,7 +34,7 @@ import { DIAGRAM_TYPE_LABEL } from "../types/diagram";
 import type { DiagramDetail, DiagramInput, DiagramSummary, DiagramType } from "../types/diagram";
 import { sameSelection } from "../types/selection";
 import type { Selection } from "../types/selection";
-import { downloadJson, exportPdf, exportPng, safeFileName } from "../utils/exportDiagram";
+import { downloadJson, safeFileName } from "../utils/exportDiagram";
 import { formatDateTime } from "../utils/format";
 import { canConnect, connect } from "../utils/models/connect";
 import { insertLines, TEMPLATE_CODE } from "../utils/mermaidCode";
@@ -332,15 +334,11 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
 
   // ---------- 이미지 / PDF 내보내기 ----------
   const [exportNotice, setExportNotice] = useState<Notice>(null);
-  const runExport = async (kind: "png" | "pdf") => {
-    if (!saved) return;
-    setExportNotice({ kind: "busy", message: "내보내는 중입니다." });
-    try {
-      await (kind === "png" ? exportPng : exportPdf)(code, title.trim() || saved.title);
-      setExportNotice(null);
-    } catch {
-      setExportNotice({ kind: "error", message: "내보내지 못했습니다. 문법 오류가 없는지 확인해 주세요." });
-    }
+  /** 열려 있는 내보내기 설정 창 (배율/용지 선택) */
+  const [exportKind, setExportKind] = useState<ExportKind | null>(null);
+  const openExport = (kind: ExportKind) => {
+    setExportNotice(null);
+    setExportKind(kind);
   };
 
   // ---------- 코드 편집 ----------
@@ -635,10 +633,10 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                   </h2>
                   <div className={styles.inline}>
                     <NoticeText notice={exportNotice} />
-                    <button type="button" className="btn" disabled={exportNotice?.kind === "busy"} onClick={() => void runExport("png")}>
+                    <button type="button" className="btn" onClick={() => openExport("png")}>
                       PNG 내보내기
                     </button>
-                    <button type="button" className="btn" disabled={exportNotice?.kind === "busy"} onClick={() => void runExport("pdf")}>
+                    <button type="button" className="btn" onClick={() => openExport("pdf")}>
                       PDF 내보내기
                     </button>
                   </div>
@@ -673,6 +671,17 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
           </>
         )}
       </main>
+
+      <ExportDialog
+        kind={saved ? exportKind : null}
+        code={code}
+        title={title.trim() || saved?.title || ""}
+        onClose={() => setExportKind(null)}
+        onDone={(message) => {
+          setExportKind(null);
+          setExportNotice(message ? { kind: "ok", message } : null);
+        }}
+      />
 
       <NewDiagramDialog
         open={newOpen}
