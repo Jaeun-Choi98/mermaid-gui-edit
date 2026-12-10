@@ -606,7 +606,7 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                   <p className={styles.hint}>
                     {tab === "add" ? "항목에 마우스를 올리면 용도가 표시됩니다." : "미리보기에서 요소를 클릭하면 여기서 수정할 수 있습니다."}
                   </p>
-                  {tab === "add" && <Palette code={code} onInsert={insert} onReplaceCode={setCode} />}
+                  {tab === "add" && <Palette code={code} onInsert={insert} previewInsert={(snippet) => insertLines(code, snippet, cursorRef.current)} onReplaceCode={setCode} />}
                   {tab === "edit" &&
                     (selection ? (
                       <Inspector

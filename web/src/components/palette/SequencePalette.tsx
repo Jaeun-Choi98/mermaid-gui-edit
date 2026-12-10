@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { extractParticipantIds, ID_PATTERN } from "../../utils/mermaidCode";
+import { activeCountBefore, fixActivations } from "../../utils/models/sequence";
 import { GuideTip, Tooltip } from "../Tooltip";
 import { SEQ_ACTIVATIONS, SEQ_BLOCKS, SEQ_MESSAGES, SEQ_NOTE_POSITIONS, SEQ_PARTICIPANTS } from "./guides";
 import { OptionGroup } from "./OptionGroup";
@@ -12,7 +13,7 @@ function oneLine(text: string): string {
   return text.replace(/[\r\n;]+/g, " ").trim();
 }
 
-export function SequencePalette({ code, onInsert }: PaletteProps) {
+export function SequencePalette({ code, onInsert, previewInsert }: PaletteProps) {
   const uid = useId();
   const ids = useMemo(() => extractParticipantIds(code), [code]);
   const listId = `${uid}-participants`;
@@ -56,6 +57,21 @@ export function SequencePalette({ code, onInsert }: PaletteProps) {
     if (!ID_PATTERN.test(mFrom.trim()) || !ID_PATTERN.test(mTo.trim())) {
       setMError("보내는 쪽과 받는 쪽 ID를 입력해 주세요.");
       return;
+    }
+    if (mAct === "-") {
+      // 넣을 위치 바로 앞에서 보내는 쪽이 활성화되어 있어야 비활성화할 수 있다 (아니면 Mermaid 가 그리지 못함).
+      const r = previewInsert(msgLine);
+      const lineIndex = r.code.slice(0, r.cursor).split("\n").length - 1;
+      if (activeCountBefore(r.code, lineIndex, mFrom.trim()) === 0) {
+        setMError(`${mFrom.trim()}이(가) 넣을 위치에서 활성화되어 있지 않아 비활성화할 수 없습니다. 활성화를 바꾸거나, 커서를 활성화된 뒤의 줄로 옮겨 주세요.`);
+        return;
+      }
+      // 중간에 넣으면 뒤쪽 메시지의 비활성화 짝을 빼앗을 수 있다.
+      const broken = (c: string) => fixActivations(c) !== c;
+      if (broken(r.code) && !broken(code)) {
+        setMError("이 위치에 넣으면 뒤쪽 메시지의 비활성화 짝이 맞지 않게 됩니다. 활성화를 바꾸거나 커서를 옮겨 주세요.");
+        return;
+      }
     }
     onInsert(msgLine);
     setMText("");
