@@ -653,7 +653,9 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                   <h2 id="code-heading" className={styles.panelTitle}>
                     코드
                   </h2>
-                  <span className={styles.hint}>요소는 커서가 있는 줄 다음에 추가됩니다.</span>
+                  <span className={styles.hint}>
+                    {saved.type === "gitgraph" ? "요소는 코드 맨 끝에 추가됩니다." : "요소는 커서가 있는 줄 다음에 추가됩니다."}
+                  </span>
                 </div>
                 <textarea
                   ref={textareaRef}
