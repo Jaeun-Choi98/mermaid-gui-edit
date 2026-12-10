@@ -221,6 +221,13 @@
   color: var(--color-text);
 }
 
+.fixText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .previewBody {
   flex: 1;
   min-height: 0;

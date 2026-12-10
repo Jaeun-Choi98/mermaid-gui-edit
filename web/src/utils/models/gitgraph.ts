@@ -244,21 +244,34 @@ export function deleteGitBranch(code: string, model: GitModel, name: string): st
   return withMergesCleaned(code, rewriteLines(code, edits));
 }
 
-// ---------- 병합 검사 ----------
-// Mermaid 는 아래 경우 merge 에서 오류를 내고 다이어그램 전체를 그리지 못한다.
-// 같은 규칙으로 코드를 따라가며 미리 찾는다.
+// ---------- 오류 검사 ----------
+// Mermaid 는 아래 경우 오류를 내고 다이어그램 전체를 그리지 못한다 (gitGraph 파서의 규칙과 같게 맞춤).
+//  - branch: 이미 있는 브랜치 이름
+//  - checkout: 아직 없는 브랜치
+//  - merge: 자기 자신 / 현재 브랜치에 커밋 없음 / 없는 브랜치 / 합칠 새 커밋 없음 / 이미 있는 커밋 id
+//  - cherry-pick: 없는 커밋 / 같은 브랜치의 커밋 / 현재 브랜치에 커밋 없음 / 병합 커밋인데 parent 없음 / 바로 위가 아닌 parent
 
-export interface MergeIssue {
+export interface GitIssue {
   line: Line;
-  branch: string;
+  /** 짧은 이유 */
   message: string;
+  /** 자동 정리할 때 이 줄 대신 둘 줄 (빈 배열이면 줄 삭제) */
+  fix: string[];
+}
+
+interface SimCommit {
+  id: string;
+  branch: string;
+  merge: boolean;
+  parents: string[];
 }
 
 interface GitState {
-  /** 브랜치 → 머리 커밋이 올라간 브랜치 이름 (커밋이 없으면 null) */
-  heads: Map<string, { seq: number; branch: string } | null>;
+  commits: Map<string, SimCommit>;
+  /** 브랜치 → 머리 커밋 (커밋이 없으면 null) */
+  heads: Map<string, SimCommit | null>;
   current: string;
-  head: { seq: number; branch: string } | null;
+  head: SimCommit | null;
   seq: number;
 }
 
@@ -272,44 +285,91 @@ function mergeError(st: GitState, target: string): string {
   return "";
 }
 
+function cherryPickError(st: GitState, id: string, parent: string): string {
+  const src = id ? st.commits.get(id) : undefined;
+  if (!src) return id ? `"${id}" 커밋이 이 줄보다 앞에 없습니다.` : "가져올 커밋 id가 없습니다.";
+  if (parent && !src.parents.includes(parent)) return `"${parent}"는 "${id}"의 바로 위 커밋이 아닙니다.`;
+  if (src.merge && !parent) return "병합 커밋을 가져오려면 parent를 지정해야 합니다.";
+  if (src.branch === st.current) return `"${id}"는 이미 ${st.current}에 있는 커밋입니다.`;
+  if (!st.heads.get(st.current)) return `${st.current}에 커밋이 없어 가져올 수 없습니다.`;
+  return "";
+}
+
+function withoutId(text: string): string {
+  return text.replace(/\s*\bid:\s*"[^"]*"/, "");
+}
+
 /**
- * 코드 순서대로 브랜치 머리를 따라간다. stopAt 번째 줄 앞에서 멈춘다.
- * 잘못된 merge 는 onInvalid 에 알리고 없는 것으로 치고 계속한다 (자동 정리한 결과와 같게).
+ * 코드 순서대로 Mermaid 처럼 따라간다. stopAt 번째 줄 앞에서 멈춘다.
+ * 문제가 있는 줄은 onIssue 에 알리고, 자동 정리한 것으로 치고 계속한다.
  */
-function walkGit(code: string, stopAt: number, onInvalid: (issue: MergeIssue) => void): GitState {
-  const st: GitState = { heads: new Map([[GIT_MAIN, null]]), current: GIT_MAIN, head: null, seq: 0 };
-  const add = () => {
-    const c = { seq: st.seq++, branch: st.current };
+function walkGit(code: string, stopAt: number, onIssue: (issue: GitIssue) => void): GitState {
+  const st: GitState = { commits: new Map(), heads: new Map([[GIT_MAIN, null]]), current: GIT_MAIN, head: null, seq: 0 };
+  const add = (id: string, merge: boolean, extraParent?: string) => {
+    const parents = [st.head?.id, extraParent].filter((p): p is string => !!p);
+    const c: SimCommit = { id: id || `#${st.seq}`, branch: st.current, merge, parents };
+    st.seq++;
+    st.commits.set(c.id, c);
     st.head = c;
     st.heads.set(st.current, c);
   };
+  const branch = (name: string) => {
+    st.heads.set(name, st.head);
+    st.current = name;
+  };
+  const checkout = (name: string) => {
+    st.current = name;
+    st.head = st.heads.get(name) ?? null;
+  };
+
   for (const line of splitLines(code)) {
     if (line.index >= stopAt) break;
     const t = line.text;
     if (isCommentOrBlank(t)) continue;
-    if (COMMIT.test(t) || CHERRY.test(t)) {
-      add();
+    let m = COMMIT.exec(t);
+    if (m) {
+      add(attr(m[1], "id"), false);
       continue;
     }
-    let m = BRANCH.exec(t);
+    m = BRANCH.exec(t);
     if (m) {
       const name = unq(m[1]);
-      if (!st.heads.has(name)) st.heads.set(name, st.head);
-      st.current = name;
+      if (st.heads.has(name)) {
+        onIssue({ line, message: `${name} 브랜치가 이미 있습니다.`, fix: [`${line.indent}checkout ${m[1]}`] });
+        checkout(name);
+      } else branch(name);
       continue;
     }
     m = CHECKOUT.exec(t);
     if (m) {
-      st.current = unq(m[1]);
-      st.head = st.heads.get(st.current) ?? null;
+      const name = unq(m[1]);
+      if (!st.heads.has(name)) {
+        onIssue({ line, message: `${name} 브랜치가 아직 없습니다.`, fix: [`${line.indent}branch ${m[1]}`] });
+        branch(name);
+      } else checkout(name);
       continue;
     }
     m = MERGE.exec(t);
     if (m) {
       const target = unq(m[1]);
       const message = mergeError(st, target);
-      if (message) onInvalid({ line, branch: target, message });
-      else add();
+      if (message) {
+        onIssue({ line, message, fix: [] });
+        continue;
+      }
+      const id = attr(m[2], "id");
+      if (id && st.commits.has(id)) {
+        onIssue({ line, message: `커밋 id "${id}"가 이미 있습니다.`, fix: [withoutId(t)] });
+        add("", true, st.heads.get(target)?.id);
+      } else add(id, true, st.heads.get(target)?.id);
+      continue;
+    }
+    m = CHERRY.exec(t);
+    if (m) {
+      const id = attr(m[1], "id");
+      const message = cherryPickError(st, id, attr(m[1], "parent"));
+      if (message) onIssue({ line, message, fix: [] });
+      else add("", false, id);
     }
   }
   return st;
@@ -320,20 +380,28 @@ export function mergeProblemAt(code: string, target: string, stopAt = Infinity):
   return mergeError(walkGit(code, stopAt, () => undefined), target);
 }
 
-/** Mermaid 가 오류를 낼 merge 줄들 */
-export function invalidMerges(code: string): MergeIssue[] {
-  const issues: MergeIssue[] = [];
+/** 코드 끝(또는 stopAt 줄 앞)에서 id 커밋을 cherry-pick 하면 생기는 문제. 문제없으면 빈 문자열 */
+export function cherryPickProblemAt(code: string, id: string, stopAt = Infinity): string {
+  return cherryPickError(walkGit(code, stopAt, () => undefined), id, "");
+}
+
+/** Mermaid 가 오류를 낼 줄들 */
+export function gitIssues(code: string): GitIssue[] {
+  const issues: GitIssue[] = [];
   walkGit(code, Infinity, (i) => issues.push(i));
   return issues;
 }
 
-/** 잘못된 merge 줄을 지운다. */
-export function removeInvalidMerges(code: string): string {
-  const issues = invalidMerges(code);
-  return issues.length ? rewriteLines(code, new Map(issues.map((i) => [i.line.index, [] as string[]]))) : code;
+/**
+ * 문제가 있는 줄을 정리한다: 이미 있는 branch → checkout, 없는 checkout → branch,
+ * 겹치는 merge id → id 제거, 그 밖의 merge / cherry-pick → 줄 삭제.
+ */
+export function fixGitIssues(code: string): string {
+  const issues = gitIssues(code);
+  return issues.length ? rewriteLines(code, new Map(issues.map((i) => [i.line.index, i.fix]))) : code;
 }
 
-/** 지우기 전 코드에 문제가 없었으면, 지운 뒤 생긴 잘못된 merge 도 함께 지운다. */
+/** 지우기 전 코드에 문제가 없었으면, 지운 뒤 생긴 문제(새 커밋이 없어진 병합 등)도 함께 정리한다. */
 function withMergesCleaned(before: string, after: string): string {
-  return invalidMerges(before).length ? after : removeInvalidMerges(after);
+  return gitIssues(before).length ? after : fixGitIssues(after);
 }

@@ -6,6 +6,7 @@ import {
   commitLine,
   GIT_BRANCH_PATTERN,
   mergeLine,
+  cherryPickProblemAt,
   mergeProblemAt,
   parseGitGraph,
   setGitDirection,
@@ -41,7 +42,8 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
   const current = model.current;
   const others = [...model.branches.keys()].filter((b) => b !== current);
   const usedIds = new Set(model.commits.map((c) => c.id).filter(Boolean));
-  const pickable = model.commits.filter((c) => c.kind === "commit" && c.id && c.branch !== current);
+  // 코드 끝에 넣으므로 끝에서 가져올 수 있는 커밋만 (같은 브랜치, 현재 브랜치에 커밋 없음 등은 Mermaid 가 그리지 못함).
+  const pickable = model.commits.filter((c) => c.kind === "commit" && c.id && !cherryPickProblemAt(code, c.id));
   const append = (line: string) => onReplaceCode(appendGitLine(code, line));
 
   // 커밋
@@ -236,7 +238,7 @@ export function GitGraphPalette({ code, onReplaceCode }: PaletteProps) {
             </label>
           </div>
         ) : (
-          <p className={styles.hint}>가져올 수 있는 커밋이 없습니다. 다른 브랜치에 id를 지정한 커밋이 있어야 합니다.</p>
+          <p className={styles.hint}>가져올 수 있는 커밋이 없습니다. 다른 브랜치에 id를 지정한 커밋이 있고, 현재 브랜치에도 커밋이 있어야 합니다.</p>
         )}
         <div className={styles.actions}>
           <span />
