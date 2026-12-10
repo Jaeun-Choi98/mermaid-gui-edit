@@ -17,6 +17,7 @@
 
 .zoomBar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
 }
@@ -33,6 +34,7 @@
 
 .zoomHint {
   margin-left: var(--space-2);
+  white-space: nowrap;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
