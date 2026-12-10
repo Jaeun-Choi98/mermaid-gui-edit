@@ -1,9 +1,9 @@
 /**
  * 미리보기에서 클릭한 요소. 코드 모델의 요소와 대응한다.
- * - node: flowchart 노드, state 상태, ERD 엔티티, sequence 참여자 (id 로 식별)
+ * - node: flowchart 노드, state 상태, ERD 엔티티, sequence 참여자, gitGraph 브랜치 (id 로 식별)
  * - edge: flowchart 연결, state 전이, ERD 관계, sequence 메시지 (코드에 나온 순서)
  * - note: sequence 노트 (코드 순서)
- * - item: timeline 항목, packet 필드 (코드 순서)
+ * - item: timeline 항목, packet 필드, gitGraph 커밋 (코드 순서)
  */
 export type Selection =
   | { kind: "node"; id: string; scope?: string | null }

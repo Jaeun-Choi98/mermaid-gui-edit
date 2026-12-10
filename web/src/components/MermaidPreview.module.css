@@ -98,7 +98,12 @@
 .interactive :global(text.messageText),
 .interactive :global(.timeline-node),
 .interactive :global(rect.packetBlock),
-.interactive :global(text.packetLabel) {
+.interactive :global(text.packetLabel),
+.interactive :global(.commit-bullets .commit),
+.interactive :global(.commit-labels > g),
+.interactive :global(text.tag-label),
+.interactive :global(g.branchLabel),
+.interactive :global(rect.branchLabelBkg) {
   cursor: pointer;
 }
 

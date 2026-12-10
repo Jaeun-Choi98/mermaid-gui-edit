@@ -192,3 +192,26 @@ export const PACKET_PRESETS: (Guide & { key: string; bits: number })[] = [
 ];
 
 export const PACKET_TITLE: Guide = { name: "제목", meaning: "패킷 구조 전체 제목", syntax: "title TCP 헤더" };
+
+// ---------- Git Graph ----------
+
+export const GIT_DIRECTIONS: (Guide & { key: "LR" | "TB" | "BT" })[] = [
+  { key: "LR", name: "LR", meaning: "왼쪽에서 오른쪽으로 (기본)", syntax: "gitGraph" },
+  { key: "TB", name: "TB", meaning: "위에서 아래로", syntax: "gitGraph TB:" },
+  { key: "BT", name: "BT", meaning: "아래에서 위로", syntax: "gitGraph BT:" },
+];
+
+export const GIT_COMMIT_TYPES: (Guide & { key: "NORMAL" | "REVERSE" | "HIGHLIGHT" })[] = [
+  { key: "NORMAL", name: "일반", meaning: "보통 커밋", syntax: "commit" },
+  { key: "REVERSE", name: "되돌림", meaning: "이전 변경을 되돌린 커밋 (revert). X 표시", syntax: "commit type: REVERSE" },
+  { key: "HIGHLIGHT", name: "강조", meaning: "눈여겨볼 커밋. 사각형으로 표시", syntax: "commit type: HIGHLIGHT" },
+];
+
+export const GIT_GUIDES = {
+  commit: { name: "커밋", meaning: "현재 브랜치에 변경을 기록. id를 적어 두면 cherry-pick 할 때 쓸 수 있음", syntax: 'commit id: "로그인 추가" tag: "v1.0"' },
+  branch: { name: "브랜치 만들기", meaning: "현재 위치에서 새 브랜치를 만들고 바로 그 브랜치로 이동", syntax: "branch develop" },
+  checkout: { name: "브랜치 이동", meaning: "이후 커밋이 올라갈 브랜치를 바꿈", syntax: "checkout main" },
+  merge: { name: "병합", meaning: "다른 브랜치를 현재 브랜치로 합침. 합칠 브랜치에 새 커밋이 있어야 함", syntax: "merge develop" },
+  cherryPick: { name: "체리픽", meaning: "다른 브랜치의 커밋 하나를 현재 브랜치로 가져옴. id를 지정한 커밋만 가능", syntax: 'cherry-pick id: "핫픽스"' },
+  tag: { name: "태그", meaning: "버전 등 커밋에 붙이는 이름표", syntax: 'commit tag: "v1.0"' },
+} satisfies Record<string, Guide>;

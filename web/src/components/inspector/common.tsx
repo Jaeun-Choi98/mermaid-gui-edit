@@ -34,20 +34,29 @@ export function ApplyField({
   onApply,
   placeholder,
   required,
+  validate,
 }: {
   label: string;
   value: string;
   onApply: (value: string) => void;
   placeholder?: string;
   required?: boolean;
+  /** 잘못된 값이면 오류 문구를 돌려준다 */
+  validate?: (value: string) => string;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setDraft(value);
+    setError("");
+  }, [value]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (required && !draft.trim()) return;
-    if (draft !== value) onApply(draft);
+    const err = validate?.(draft) ?? "";
+    setError(err);
+    if (!err && draft !== value) onApply(draft);
   };
 
   return (
@@ -59,6 +68,7 @@ export function ApplyField({
         </span>
         <input value={draft} required={required} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} />
       </label>
+      {error && <div className={styles.error}>{error}</div>}
       <div className={styles.actions}>
         <span />
         <button type="submit" className="btn" disabled={draft === value}>

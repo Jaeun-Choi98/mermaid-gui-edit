@@ -52,6 +52,14 @@ export const TEMPLATE_CODE: Record<DiagramType, string> = {
     +16: "Checksum"
     +32: "Data"
 `,
+  gitgraph: `gitGraph
+    commit id: "초기화"
+    branch develop
+    commit id: "기능 개발"
+    commit id: "버그 수정"
+    checkout main
+    merge develop tag: "v1.0"
+`,
 };
 
 /** 노드/참여자/엔티티 ID 형식: 영문자로 시작, 영문·숫자·_ 만 사용 */

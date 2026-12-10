@@ -3,6 +3,7 @@ import type { DiagramType } from "../../types/diagram";
 import type { InspectorProps } from "./common";
 import { ErdInspector } from "./ErdInspector";
 import { FlowchartInspector } from "./FlowchartInspector";
+import { GitGraphInspector } from "./GitGraphInspector";
 import { PacketInspector } from "./PacketInspector";
 import { SequenceInspector } from "./SequenceInspector";
 import { StateInspector } from "./StateInspector";
@@ -15,6 +16,7 @@ const INSPECTORS: Record<DiagramType, (props: InspectorProps) => JSX.Element> = 
   state: StateInspector,
   timeline: TimelineInspector,
   packet: PacketInspector,
+  gitgraph: GitGraphInspector,
 };
 
 /** 미리보기에서 선택한 요소를 수정하는 패널 */

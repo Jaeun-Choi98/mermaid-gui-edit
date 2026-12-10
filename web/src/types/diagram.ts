@@ -1,4 +1,4 @@
-export type DiagramType = "flowchart" | "sequence" | "erd" | "state" | "timeline" | "packet";
+export type DiagramType = "flowchart" | "sequence" | "erd" | "state" | "timeline" | "packet" | "gitgraph";
 
 export const DIAGRAM_TYPE_LABEL: Record<DiagramType, string> = {
   flowchart: "Flowchart",
@@ -7,6 +7,7 @@ export const DIAGRAM_TYPE_LABEL: Record<DiagramType, string> = {
   state: "State",
   timeline: "Timeline",
   packet: "Packet",
+  gitgraph: "Git Graph",
 };
 
 /** GET /api/diagrams 응답 항목 (response.DiagramSummary) */

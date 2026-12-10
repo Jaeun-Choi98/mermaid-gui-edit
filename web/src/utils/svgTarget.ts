@@ -65,6 +65,64 @@ function packetSelection(code: string, svg: SVGSVGElement, el: Element): Selecti
   return null;
 }
 
+/** gitGraph 커밋 모양에서 커밋 id 를 뺀 나머지 클래스 (종류/브랜치 색 표시) */
+const GIT_SHAPE_CLASS = /^(commit|commit-merge|commit-reverse|commit-cherry-pick|commit-highlight-outer|commit-highlight-inner|commit(-highlight)?\d+)$/;
+
+/**
+ * gitGraph 커밋 모양을 커밋별로 묶는다. Mermaid 는 커밋 순서대로 모양을 그리고,
+ * 모양마다 "commit <커밋 id 단어들> commitN" 클래스를 붙이므로 id 부분이 같은 연속 요소를 한 커밋으로 본다.
+ */
+function gitCommitGroups(svg: SVGSVGElement): Element[][] {
+  const groups: Element[][] = [];
+  let lastKey: string | null = null;
+  for (const el of svg.querySelectorAll(".commit-bullets > .commit")) {
+    const key = [...el.classList].filter((c) => !GIT_SHAPE_CLASS.test(c)).join(" ");
+    if (key === lastKey) groups[groups.length - 1].push(el);
+    else groups.push([el]);
+    lastKey = key;
+  }
+  return groups;
+}
+
+function center(el: Element): { x: number; y: number } {
+  const r = el.getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}
+
+function gitSelection(svg: SVGSVGElement, el: Element): Selection | null {
+  const groups = gitCommitGroups(svg);
+  const bullet = el.closest(".commit-bullets > .commit");
+  if (bullet) {
+    const index = groups.findIndex((g) => g.includes(bullet));
+    return index === -1 ? null : { kind: "item", index };
+  }
+  // 커밋 라벨/태그: 가장 가까운 커밋
+  const label = el.closest(".commit-labels > g, text.tag-label, polygon.tag-label-bkg, circle.tag-hole");
+  if (label && groups.length) {
+    const p = center(label);
+    let best = 0;
+    let bestD = Infinity;
+    groups.forEach((g, i) => {
+      const c = center(g[0]);
+      const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return { kind: "item", index: best };
+  }
+  const branch = el.closest("g.branchLabel, rect.branchLabelBkg, line.branch");
+  if (branch) {
+    const n = /(?:^|\s)(?:label|branch)(\d+)(?:\s|$)/.exec(branch.getAttribute("class") ?? "")?.[1];
+    const labels = [...svg.querySelectorAll("g.branchLabel")];
+    const g = n !== undefined ? labels[Number(n)] : branch;
+    const name = g?.textContent?.trim();
+    return name ? { kind: "node", id: name } : null;
+  }
+  return null;
+}
+
 /** 클릭한 요소를 Selection 으로 바꾼다. 선택할 수 없는 곳이면 null */
 export function resolveTarget(type: DiagramType, code: string, svg: SVGSVGElement, target: Element): Selection | null {
   let el: Element | null = target;
@@ -118,6 +176,8 @@ export function resolveTarget(type: DiagramType, code: string, svg: SVGSVGElemen
     }
     case "packet":
       return packetSelection(code, svg, el.closest("rect.packetBlock, text.packetByte, text.packetLabel") ?? el);
+    case "gitgraph":
+      return gitSelection(svg, el);
   }
 }
 
@@ -125,6 +185,10 @@ export function resolveTarget(type: DiagramType, code: string, svg: SVGSVGElemen
 export function findElements(type: DiagramType, code: string, svg: SVGSVGElement, sel: Selection): Element[] {
   switch (sel.kind) {
     case "node": {
+      if (type === "gitgraph") {
+        const i = [...svg.querySelectorAll("g.branchLabel")].findIndex((g) => g.textContent?.trim() === sel.id);
+        return i === -1 ? [] : [...svg.querySelectorAll(`rect.branchLabelBkg.label${i}, line.branch.branch${i}`)];
+      }
       if (type === "sequence") return [...svg.querySelectorAll(`[data-et="participant"][data-id="${CSS.escape(sel.id)}"]`)];
       const kind = type === "flowchart" ? "flowchart" : type === "erd" ? "entity" : "state";
       const nodes = [...svg.querySelectorAll("g.node")].filter((n) => {
@@ -155,6 +219,7 @@ export function findElements(type: DiagramType, code: string, svg: SVGSVGElement
         const n = svg.querySelectorAll(".timeline-node")[sel.index];
         return n ? [n] : [];
       }
+      if (type === "gitgraph") return gitCommitGroups(svg)[sel.index] ?? [];
       const block = parsePacket(code).blocks[sel.index];
       if (!block) return [];
       return [...svg.querySelectorAll("rect.packetBlock")].filter((r) => {

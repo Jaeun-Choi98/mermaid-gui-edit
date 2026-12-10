@@ -30,6 +30,7 @@ var diagramTypes = map[string]bool{
 	"state":     true,
 	"timeline":  true,
 	"packet":    true,
+	"gitgraph":  true,
 }
 
 type APIService struct {
