@@ -87,7 +87,13 @@ export function setParticipant(code: string, p: SeqParticipant, type: "participa
   return insertLineBefore(code, p.first, `${p.first.indent}${text}`);
 }
 
+/** 메시지를 바꾼다. 활성화를 바꾸면 뒤쪽에서 짝이 없어진 비활성화도 정리한다. */
 export function setMessage(code: string, msg: SeqMessage, arrow: string, activation: "" | "+" | "-", text: string): string {
+  if (activation !== msg.activation) return fixActivations(setMessageLine(code, msg, arrow, activation, text));
+  return setMessageLine(code, msg, arrow, activation, text);
+}
+
+function setMessageLine(code: string, msg: SeqMessage, arrow: string, activation: "" | "+" | "-", text: string): string {
   return replaceLine(code, msg.line, `${msg.line.indent}${msg.from}${arrow}${activation}${msg.to}: ${oneLine(text).replace(/;/g, " ")}`);
 }
 
@@ -107,17 +113,40 @@ export function connectSequence(code: string, from: string, to: string): string 
  * Mermaid 가 그리지 못하므로, 짝이 없는 비활성화만 없앤다. 닫히지 않은 활성화는 문제없으므로 둔다.
  */
 export function fixActivations(code: string): string {
+  const edits = new Map<number, string[]>();
+  walkActivations(code, Infinity, (line, arrow) => {
+    if (arrow === null) {
+      edits.set(line.index, []);
+      return;
+    }
+    // "-" 만 뺀다: A-->>-B → A-->>B
+    const at = line.text.indexOf(arrow) + arrow.length;
+    edits.set(line.index, [line.text.slice(0, at) + line.text.slice(at).replace(/^-/, "")]);
+  });
+  return rewriteLines(code, edits);
+}
+
+/** stopAt 번째 줄 바로 앞에서 id 가 몇 번 활성화되어 있는지. 0 이면 비활성화할 수 없다. */
+export function activeCountBefore(code: string, stopAt: number, id: string): number {
+  return walkActivations(code, stopAt, () => undefined).get(id) ?? 0;
+}
+
+/**
+ * 코드 순서대로 참여자별 활성화 횟수를 센다. 짝이 없는 비활성화를 만나면 onUnmatched 를 부르고 세지 않는다
+ * (arrow 는 메시지의 화살표, deactivate 줄이면 null).
+ */
+function walkActivations(code: string, stopAt: number, onUnmatched: (line: Line, arrow: string | null) => void): Map<string, number> {
   const active = new Map<string, number>();
   const count = (id: string) => active.get(id) ?? 0;
   const ctrl = new RegExp(String.raw`^\s*(activate|deactivate)\s+(${ID})\s*$`, "u");
-  const edits = new Map<number, string[]>();
   for (const line of splitLines(code)) {
+    if (line.index >= stopAt) break;
     if (isCommentOrBlank(line.text)) continue;
     const c = ctrl.exec(line.text);
     if (c) {
       if (c[1] === "activate") active.set(c[2], count(c[2]) + 1);
       else if (count(c[2]) > 0) active.set(c[2], count(c[2]) - 1);
-      else edits.set(line.index, []);
+      else onUnmatched(line, null);
       continue;
     }
     const m = MSG.exec(line.text);
@@ -126,14 +155,10 @@ export function fixActivations(code: string): string {
     if (activation === "+") active.set(to, count(to) + 1);
     else if (activation === "-") {
       if (count(from) > 0) active.set(from, count(from) - 1);
-      else {
-        // "-" 만 뺀다: A-->>-B → A-->>B
-        const at = line.text.indexOf(arrow) + arrow.length;
-        edits.set(line.index, [line.text.slice(0, at) + line.text.slice(at).replace(/^-/, "")]);
-      }
+      else onUnmatched(line, arrow);
     }
   }
-  return rewriteLines(code, edits);
+  return active;
 }
 
 /** 메시지나 노트처럼 한 줄짜리 요소를 지운다. 지운 뒤 활성화 짝을 맞춘다. */

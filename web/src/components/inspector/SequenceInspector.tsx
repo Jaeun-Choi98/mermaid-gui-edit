@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { deleteParticipant, deleteSeqLine, parseSequence, setMessage, setNote, setParticipant } from "../../utils/models/sequence";
+import { activeCountBefore, deleteParticipant, deleteSeqLine, parseSequence, setMessage, setNote, setParticipant } from "../../utils/models/sequence";
 import { SEQ_ACTIVATIONS, SEQ_MESSAGES, SEQ_NOTE_POSITIONS, SEQ_PARTICIPANTS } from "../palette/guides";
 import { OptionGroup } from "../palette/OptionGroup";
 import { ApplyField, ConnectButton, DeleteSection, Field, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
@@ -35,6 +35,8 @@ export function SequenceInspector({ code, selection, onChange, onStartConnect, o
   if (selection.kind === "edge") {
     const m = model.messages[selection.index];
     if (!m) return <NotFound />;
+    // 보내는 쪽이 활성화되어 있어야 "-"(보내는 쪽 비활성화)를 쓸 수 있다.
+    const senderActive = activeCountBefore(code, m.line.index, m.from) > 0;
     const arrowKey = SEQ_MESSAGES.find((x) => x.arrow === m.arrow)?.key ?? null;
     return (
       <div className={styles.palette}>
@@ -55,7 +57,16 @@ export function SequenceInspector({ code, selection, onChange, onStartConnect, o
           />
         </Field>
         <Field label="활성화">
-          <OptionGroup label="활성화" options={SEQ_ACTIVATIONS} value={m.activation} onChange={(a) => onChange(setMessage(code, m, m.arrow, a, m.text))} />
+          <OptionGroup
+            label="활성화"
+            options={SEQ_ACTIVATIONS}
+            value={m.activation}
+            disabledKeys={senderActive ? [] : ["-"]}
+            onChange={(a) => onChange(setMessage(code, m, m.arrow, a, m.text))}
+          />
+          {!senderActive && m.activation !== "-" && (
+            <span className={styles.hint}>{`${m.from}이(가) 이 메시지 전에 활성화되어 있지 않아 비활성화를 고를 수 없습니다.`}</span>
+          )}
         </Field>
         <ApplyField label="내용" value={m.text} onApply={(v) => onChange(setMessage(code, m, m.arrow, m.activation, v))} />
         <DeleteSection message={`"${m.from} → ${m.to}" 메시지를 삭제합니다.`} next={deleteSeqLine(code, m.line)} onDelete={onDelete} />
