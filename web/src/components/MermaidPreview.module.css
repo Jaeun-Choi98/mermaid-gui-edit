@@ -32,8 +32,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 안내와의 간격은 버튼 쪽에 둔다: 안내가 다음 줄로 내려가면 왼쪽 끝이 버튼과 맞는다. */
+.zoomBar :global(.btn):last-of-type {
+  margin-right: var(--space-1);
+}
+
 .zoomHint {
-  margin-left: var(--space-2);
   white-space: nowrap;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
