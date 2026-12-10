@@ -27,6 +27,22 @@ export function App() {
 
   useEffect(check, [check]);
 
+  // 파일을 받는 곳(MD 뷰어) 밖에 파일을 떨어뜨리면 브라우저가 그 파일을 열면서 앱을 벗어난다.
+  // 받는 곳은 먼저 preventDefault 하므로, 아직 처리되지 않은 파일 끌기만 막고 "놓을 수 없음" 커서를 보인다.
+  useEffect(() => {
+    const block = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, []);
+
   useEffect(() => {
     setUnauthorizedHandler(() => setAuth((s) => (s.status === "user" ? { ...s, expired: true } : s)));
     return () => setUnauthorizedHandler(null);
