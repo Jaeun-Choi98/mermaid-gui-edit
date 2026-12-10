@@ -11,7 +11,7 @@ import { GuideTip, Tooltip } from "../Tooltip";
 import { ApplyField, ConnectButton, DeleteSection, Field, InspectorTitle, inspectorStyles as styles, NotFound } from "./common";
 import type { InspectorProps } from "./common";
 
-function EntityForm({ code, model, entity, onChange }: { code: string; model: ErdModel; entity: ErdEntity; onChange: (c: string) => void }) {
+function EntityForm({ code, model, entity, onChange }: { code: string; model: ErdModel; entity: ErdEntity; onChange: InspectorProps["onChange"] }) {
   const toRows = () => entity.attributes.map((a) => newRow(a.type, a.name, a.keys, a.comment));
   const [name, setName] = useState(entity.name);
   const [rows, setRows] = useState<AttrRow[]>(toRows);
@@ -49,6 +49,8 @@ function EntityForm({ code, model, entity, onChange }: { code: string; model: Er
         n,
         rows.map((r) => ({ type: r.type.trim(), name: r.name.trim(), keys: r.keys, comment: r.comment })),
       ),
+      // 이름을 바꿔도 같은 엔티티를 계속 선택해 둔다.
+      { kind: "node", id: n },
     );
   };
 
