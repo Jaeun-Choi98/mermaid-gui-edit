@@ -102,9 +102,43 @@ export function connectSequence(code: string, from: string, to: string): string 
   return insertLineAfter(code, null, `    ${from}->>${to}: 메시지`);
 }
 
-/** 메시지나 노트처럼 한 줄짜리 요소를 지운다. */
+/**
+ * 활성화 짝을 맞춘다. 활성화되지 않은 참여자를 비활성화하면(메시지의 "-", deactivate 줄)
+ * Mermaid 가 그리지 못하므로, 짝이 없는 비활성화만 없앤다. 닫히지 않은 활성화는 문제없으므로 둔다.
+ */
+export function fixActivations(code: string): string {
+  const active = new Map<string, number>();
+  const count = (id: string) => active.get(id) ?? 0;
+  const ctrl = new RegExp(String.raw`^\s*(activate|deactivate)\s+(${ID})\s*$`, "u");
+  const edits = new Map<number, string[]>();
+  for (const line of splitLines(code)) {
+    if (isCommentOrBlank(line.text)) continue;
+    const c = ctrl.exec(line.text);
+    if (c) {
+      if (c[1] === "activate") active.set(c[2], count(c[2]) + 1);
+      else if (count(c[2]) > 0) active.set(c[2], count(c[2]) - 1);
+      else edits.set(line.index, []);
+      continue;
+    }
+    const m = MSG.exec(line.text);
+    if (!m) continue;
+    const [, from, arrow, activation, to] = m;
+    if (activation === "+") active.set(to, count(to) + 1);
+    else if (activation === "-") {
+      if (count(from) > 0) active.set(from, count(from) - 1);
+      else {
+        // "-" 만 뺀다: A-->>-B → A-->>B
+        const at = line.text.indexOf(arrow) + arrow.length;
+        edits.set(line.index, [line.text.slice(0, at) + line.text.slice(at).replace(/^-/, "")]);
+      }
+    }
+  }
+  return rewriteLines(code, edits);
+}
+
+/** 메시지나 노트처럼 한 줄짜리 요소를 지운다. 지운 뒤 활성화 짝을 맞춘다. */
 export function deleteSeqLine(code: string, line: Line): string {
-  return removeLines(code, [line.index]);
+  return fixActivations(removeLines(code, [line.index]));
 }
 
 /**
@@ -128,5 +162,5 @@ export function deleteParticipant(code: string, model: SeqModel, id: string): st
   for (const line of splitLines(code)) {
     if (ctrl.test(line.text)) edits.set(line.index, []);
   }
-  return rewriteLines(code, edits);
+  return fixActivations(rewriteLines(code, edits));
 }
