@@ -15,8 +15,12 @@ type ViewState =
   /**
    * handle: 덮어쓸 수 있는 원래 파일 (Chrome·Edge 에서 파일 열기나 끌어다 놓기로 연 경우). 없으면 저장할 때 내려받는다.
    * notice: 마지막 저장 결과 안내
+   * isNew: 새로 작성해서 아직 한 번도 저장하지 않은 문서
    */
-  | { status: "ok"; name: string; source: string; html: string; handle: FileSystemFileHandle | null; notice: string };
+  | { status: "ok"; name: string; source: string; html: string; handle: FileSystemFileHandle | null; notice: string; isNew: boolean };
+
+const NEW_NAME = "새 문서.md";
+const NEW_PLACEHOLDER = "# 제목\n\n본문을 적어 주세요.\n\n```mermaid\nflowchart LR\n  A --> B\n```";
 
 // ---------- 원래 파일에 덮어쓰기 (File System Access API, Chrome·Edge) ----------
 // 표준 DOM 타입에 아직 없는 부분만 적는다.
@@ -28,6 +32,12 @@ interface PermissionHandle {
 type OpenFilePicker = (o: { types: { description: string; accept: Record<string, string[]> }[]; multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
 interface HandleItem {
   getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+}
+
+type SaveFilePicker = (o: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileSystemFileHandle>;
+
+function saveFilePicker(): SaveFilePicker | undefined {
+  return (window as Window & { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker?.bind(window);
 }
 
 function openFilePicker(): OpenFilePicker | undefined {
@@ -186,7 +196,7 @@ export function MarkdownViewer() {
     setState({ status: "loading", name: file.name });
     try {
       const text = await file.text();
-      setState({ status: "ok", name: file.name, source: text, html: toHtml(text), handle, notice: "" });
+      setState({ status: "ok", name: file.name, source: text, html: toHtml(text), handle, notice: "", isNew: false });
     } catch {
       setState({ status: "error", message: "파일을 읽지 못했습니다." });
     }
@@ -232,6 +242,14 @@ export function MarkdownViewer() {
     return () => window.clearTimeout(t);
   }, [draft]);
 
+  // 빈 문서로 바로 편집을 시작한다. 처음 저장할 때 저장할 위치를 고른다.
+  const startNew = () => {
+    setState({ status: "ok", name: NEW_NAME, source: "", html: "", handle: null, notice: "", isNew: true });
+    setPreviewHtml("");
+    setSaveError("");
+    setDraft("");
+  };
+
   const startEdit = () => {
     if (state.status !== "ok") return;
     setPreviewHtml(state.html);
@@ -241,7 +259,7 @@ export function MarkdownViewer() {
 
   const saveEdit = async () => {
     if (state.status !== "ok" || draft === null || saving) return;
-    if (draft === state.source) {
+    if (draft === state.source && !state.isNew) {
       setDraft(null);
       return;
     }
@@ -249,18 +267,31 @@ export function MarkdownViewer() {
     setSaveError("");
     try {
       let notice: string;
-      if (state.handle) {
-        if (!(await canWrite(state.handle))) {
+      let handle = state.handle;
+      const picker = saveFilePicker();
+      // 새 문서는 처음 저장할 때 저장할 위치와 이름을 고른다. 그다음부터는 그 파일에 덮어쓴다.
+      if (!handle && state.isNew && picker) {
+        try {
+          handle = await picker({ suggestedName: state.name, types: MD_TYPES });
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") return; // 창을 닫음: 계속 편집
+          throw err;
+        }
+      }
+      if (handle) {
+        if (!(await canWrite(handle))) {
           setSaveError("파일에 쓸 권한이 없어 저장하지 못했습니다. 브라우저의 권한 요청을 허용해 주세요.");
           return;
         }
-        await writeFile(state.handle, draft);
+        await writeFile(handle, draft);
         notice = "파일에 저장되었습니다.";
       } else {
         download(state.name, draft);
-        notice = "이 브라우저에서는 원래 파일에 덮어쓸 수 없어 같은 이름의 파일로 내려받았습니다.";
+        notice = state.isNew
+          ? "이 브라우저에서는 저장할 위치를 고를 수 없어 파일로 내려받았습니다."
+          : "이 브라우저에서는 원래 파일에 덮어쓸 수 없어 같은 이름의 파일로 내려받았습니다.";
       }
-      setState({ ...state, source: draft, html: toHtml(draft), notice });
+      setState({ ...state, name: handle?.name ?? state.name, handle, source: draft, html: toHtml(draft), notice, isNew: false });
       setDraft(null);
     } catch (err) {
       setSaveError(`파일에 저장하지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
@@ -269,14 +300,20 @@ export function MarkdownViewer() {
     }
   };
 
+  // 한 번도 저장하지 않은 새 문서를 그만두면 처음 화면으로 돌아간다.
+  const leaveEdit = () => {
+    setDraft(null);
+    if (state.status === "ok" && state.isNew) setState({ status: "empty" });
+  };
+
   const discardEdit = () => {
     setConfirmDiscard(false);
-    setDraft(null);
+    leaveEdit();
   };
 
   const requestCancel = () => {
     if (dirty) setConfirmDiscard(true);
-    else setDraft(null);
+    else leaveEdit();
   };
 
   const onEditorKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -325,7 +362,7 @@ export function MarkdownViewer() {
                   {saveError}
                 </span>
               ) : (
-                <span className={`${styles.hint} ellipsis`}>{dirty ? "편집 중 · 저장하지 않은 변경사항이 있습니다." : "편집 중"}</span>
+                <span className={`${styles.hint} ellipsis`}>{state.isNew ? "새 문서 · 아직 파일로 저장하지 않았습니다." : dirty ? "편집 중 · 저장하지 않은 변경사항이 있습니다." : "편집 중"}</span>
               )
             ) : (
               state.notice && (
@@ -346,7 +383,13 @@ export function MarkdownViewer() {
                   className="btn btn-primary"
                   onClick={() => void saveEdit()}
                   disabled={saving}
-                  title={state.handle ? "원래 파일에 덮어씁니다 (Ctrl/⌘+S)" : "같은 이름의 파일로 내려받습니다 (Ctrl/⌘+S)"}
+                  title={
+                    state.handle
+                      ? "원래 파일에 덮어씁니다 (Ctrl/⌘+S)"
+                      : state.isNew && saveFilePicker()
+                        ? "저장할 위치를 고릅니다 (Ctrl/⌘+S)"
+                        : "같은 이름의 파일로 내려받습니다 (Ctrl/⌘+S)"
+                  }
                 >
                   {saving ? "저장 중" : "저장"}
                 </button>
@@ -355,6 +398,9 @@ export function MarkdownViewer() {
               <>
                 <button type="button" className="btn" onClick={startEdit}>
                   편집
+                </button>
+                <button type="button" className="btn" onClick={startNew}>
+                  새로 작성
                 </button>
                 {openButton(false, "다른 파일 열기")}
               </>
@@ -365,9 +411,14 @@ export function MarkdownViewer() {
 
       {state.status === "empty" && (
         <div className={styles.center}>
-          <p className="muted">md 파일을 열거나 이 화면으로 끌어다 놓아 주세요.</p>
+          <p className="muted">md 파일을 열거나 이 화면으로 끌어다 놓거나, 새로 작성해 주세요.</p>
           <p className={styles.hint}>```mermaid 코드 블록은 다이어그램으로 보여 줍니다. 편집 후 저장하면 원래 파일에 덮어쓰며(Chrome·Edge), 서버에는 저장되지 않습니다.</p>
-          {openButton(true, "파일 열기")}
+          <div className={styles.actions}>
+            {openButton(true, "파일 열기")}
+            <button type="button" className="btn" onClick={startNew}>
+              새로 작성
+            </button>
+          </div>
         </div>
       )}
 
@@ -398,6 +449,7 @@ export function MarkdownViewer() {
             className={styles.source}
             aria-label="마크다운 원문"
             value={draft}
+            placeholder={state.isNew ? NEW_PLACEHOLDER : undefined}
             spellCheck={false}
             autoFocus
             onChange={(e) => setDraft(e.target.value)}
