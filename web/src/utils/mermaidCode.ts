@@ -63,6 +63,7 @@ export const TEMPLATE_CODE: Record<DiagramType, string> = {
   gantt: `gantt
     title 프로젝트 일정
     dateFormat YYYY-MM-DD
+    axisFormat %m-%d
     excludes weekends
     section 기획
         요구사항 정리 :done, req, 2026-01-05, 5d
