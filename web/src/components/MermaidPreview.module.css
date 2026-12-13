@@ -109,7 +109,11 @@
 .interactive :global(.commit-labels > g),
 .interactive :global(text.tag-label),
 .interactive :global(g.branchLabel),
-.interactive :global(rect.branchLabelBkg) {
+.interactive :global(rect.branchLabelBkg),
+.interactive :global(rect.task),
+.interactive :global(text.taskText),
+.interactive :global(rect.section),
+.interactive :global(text.sectionTitle) {
   cursor: pointer;
 }
 

@@ -60,6 +60,18 @@ export const TEMPLATE_CODE: Record<DiagramType, string> = {
     checkout main
     merge develop tag: "v1.0"
 `,
+  gantt: `gantt
+    title 프로젝트 일정
+    dateFormat YYYY-MM-DD
+    excludes weekends
+    section 기획
+        요구사항 정리 :done, req, 2026-01-05, 5d
+        화면 설계 :active, ui, after req, 4d
+    section 개발
+        API 개발 :crit, api, after ui, 10d
+        화면 개발 :7d
+        출시 :milestone, after api, 0d
+`,
 };
 
 /** 노드/참여자/엔티티 ID 형식: 영문자로 시작, 영문·숫자·_ 만 사용 */

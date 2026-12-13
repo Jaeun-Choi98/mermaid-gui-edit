@@ -214,3 +214,35 @@ export const GIT_GUIDES = {
   merge: { name: "병합", meaning: "다른 브랜치를 현재 브랜치로 합침. 합칠 브랜치에 새 커밋이 있어야 함", syntax: "merge develop" },
   tag: { name: "태그", meaning: "버전 등 커밋에 붙이는 이름표", syntax: 'commit tag: "v1.0"' },
 } satisfies Record<string, Guide>;
+
+// ---------- Gantt ----------
+
+export const GANTT_GUIDES = {
+  title: { name: "제목", meaning: "일정표 전체 제목", syntax: "title 프로젝트 일정" },
+  weekends: { name: "주말 제외", meaning: "토·일요일은 작업 기간에 세지 않음 (회색으로 표시)", syntax: "excludes weekends" },
+  section: { name: "구간", meaning: "작업을 묶는 단계. 같은 이름은 한 구간으로 그려짐", syntax: "section 개발" },
+  task: { name: "작업", meaning: "시작과 기간(또는 끝나는 날짜)이 있는 일. id를 적어 두면 다른 작업을 그 뒤에 시작하게 할 수 있음", syntax: "API 개발 :api, 2026-01-05, 5d" },
+} satisfies Record<string, Guide>;
+
+export const GANTT_STATUSES: (Guide & { key: "planned" | "active" | "done" })[] = [
+  { key: "planned", name: "예정", meaning: "아직 시작하지 않은 작업", syntax: "작업 :3d" },
+  { key: "active", name: "진행 중", meaning: "지금 하고 있는 작업. 진하게 표시", syntax: "작업 :active, 3d" },
+  { key: "done", name: "완료", meaning: "끝난 작업. 회색으로 표시", syntax: "작업 :done, 3d" },
+];
+
+export const GANTT_MARKS: (Guide & { key: "normal" | "crit" | "milestone" })[] = [
+  { key: "normal", name: "일반", meaning: "보통 작업", syntax: "작업 :3d" },
+  { key: "crit", name: "중요", meaning: "놓치면 안 되는 작업. 빨간색으로 표시", syntax: "작업 :crit, 3d" },
+  { key: "milestone", name: "마일스톤", meaning: "한 시점의 이정표. 마름모로 표시", syntax: "출시 :milestone, 2026-02-01, 0d" },
+];
+
+export const GANTT_STARTS: (Guide & { key: "prev" | "date" | "after" })[] = [
+  { key: "prev", name: "앞 작업 뒤", meaning: "바로 위 줄의 작업이 끝나면 시작", syntax: "작업 :3d" },
+  { key: "date", name: "날짜", meaning: "정한 날짜에 시작", syntax: "작업 :2026-01-05, 3d" },
+  { key: "after", name: "다른 작업 뒤", meaning: "id를 지정한 작업이 끝나면 시작", syntax: "작업 :after api, 3d" },
+];
+
+export const GANTT_WEEKENDS: (Guide & { key: "include" | "exclude" })[] = [
+  { key: "include", name: "포함", meaning: "토·일요일도 기간에 셈", syntax: "(excludes 줄 없음)" },
+  { key: "exclude", name: "제외", meaning: "토·일요일은 기간에 세지 않음", syntax: "excludes weekends" },
+];

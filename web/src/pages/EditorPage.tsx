@@ -23,6 +23,7 @@ import { NewDiagramDialog } from "../components/NewDiagramDialog";
 import { SwitchUserDialog } from "../components/SwitchUserDialog";
 import { ErdPalette } from "../components/palette/ErdPalette";
 import { FlowchartPalette } from "../components/palette/FlowchartPalette";
+import { GanttPalette } from "../components/palette/GanttPalette";
 import { GitGraphPalette } from "../components/palette/GitGraphPalette";
 import { PacketPalette } from "../components/palette/PacketPalette";
 import { SequencePalette } from "../components/palette/SequencePalette";
@@ -58,6 +59,7 @@ const PALETTES: Record<DiagramType, (props: PaletteProps) => JSX.Element> = {
   timeline: TimelinePalette,
   packet: PacketPalette,
   gitgraph: GitGraphPalette,
+  gantt: GanttPalette,
 };
 
 const PALETTE_WIDTH = 320;

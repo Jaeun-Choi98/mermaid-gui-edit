@@ -178,7 +178,23 @@ export function resolveTarget(type: DiagramType, code: string, svg: SVGSVGElemen
       return packetSelection(code, svg, el.closest("rect.packetBlock, text.packetByte, text.packetLabel") ?? el);
     case "gitgraph":
       return gitSelection(svg, el);
+    case "gantt":
+      return ganttSelection(svg, el);
   }
+}
+
+/**
+ * gantt: 작업 막대(rect.task)·이름(text.taskText)·그 줄 배경(rect.section)은 코드 순서의 작업,
+ * 구간 제목(text.sectionTitle)은 같은 이름의 구간.
+ */
+function ganttSelection(svg: SVGSVGElement, el: Element): Selection | null {
+  const title = el.closest("text.sectionTitle");
+  if (title) return { kind: "node", id: title.textContent?.trim() ?? "" };
+  for (const sel of ["rect.task", "text.taskText", "rect.section"]) {
+    const hit = el.closest(sel);
+    if (hit) return { kind: "item", index: [...svg.querySelectorAll(sel)].indexOf(hit) };
+  }
+  return null;
 }
 
 /** Selection 에 해당하는 SVG 요소들 (선택 표시용) */
@@ -190,6 +206,7 @@ export function findElements(type: DiagramType, code: string, svg: SVGSVGElement
         return i === -1 ? [] : [...svg.querySelectorAll(`rect.branchLabelBkg.label${i}, line.branch.branch${i}`)];
       }
       if (type === "sequence") return [...svg.querySelectorAll(`[data-et="participant"][data-id="${CSS.escape(sel.id)}"]`)];
+      if (type === "gantt") return [...svg.querySelectorAll("text.sectionTitle")].filter((t) => t.textContent?.trim() === sel.id);
       const kind = type === "flowchart" ? "flowchart" : type === "erd" ? "entity" : "state";
       const nodes = [...svg.querySelectorAll("g.node")].filter((n) => {
         const id = idPart(n, kind);
@@ -220,6 +237,7 @@ export function findElements(type: DiagramType, code: string, svg: SVGSVGElement
         return n ? [n] : [];
       }
       if (type === "gitgraph") return gitCommitGroups(svg)[sel.index] ?? [];
+      if (type === "gantt") return [svg.querySelectorAll("rect.task")[sel.index], svg.querySelectorAll("text.taskText")[sel.index]].filter(Boolean) as Element[];
       const block = parsePacket(code).blocks[sel.index];
       if (!block) return [];
       return [...svg.querySelectorAll("rect.packetBlock")].filter((r) => {
