@@ -277,13 +277,19 @@
 .code {
   flex: 1;
   min-height: 0;
-  margin: var(--space-2) var(--space-4) var(--space-4);
+  margin: var(--space-2) var(--space-4) var(--space-1);
   padding: var(--space-3);
   resize: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: var(--text-sm);
   line-height: 1.6;
   tab-size: 4;
+}
+
+.codeKeys {
+  margin: 0 var(--space-4) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .srOnly {

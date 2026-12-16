@@ -41,6 +41,7 @@ import { canConnect, connect } from "../utils/models/connect";
 import { fixGitIssues, gitIssues } from "../utils/models/gitgraph";
 import { fixActivations, unmatchedActivationLines } from "../utils/models/sequence";
 import { insertLines, TEMPLATE_CODE } from "../utils/mermaidCode";
+import { handleCodeKey } from "../utils/codeKeys";
 import styles from "./EditorPage.module.css";
 
 type DetailState =
@@ -349,6 +350,7 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   /** 사용자가 마지막으로 둔 커서 위치. 한 번도 건드리지 않았으면 null (맨 끝에 삽입) */
   const cursorRef = useRef<number | null>(null);
+  const codeEscRef = useRef(false);
 
   useEffect(() => {
     cursorRef.current = null;
@@ -711,10 +713,30 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
                   value={code}
                   spellCheck={false}
                   onChange={(e) => setCode(e.target.value)}
+                  aria-describedby="code-keys"
                   onSelect={(e) => {
                     cursorRef.current = e.currentTarget.selectionStart;
                   }}
+                  onKeyDown={(e) => {
+                    // 한글 조합 중에는 Enter·Tab 을 브라우저에 맡긴다
+                    if (e.nativeEvent.isComposing) return;
+                    // Esc 다음 Tab 은 들여쓰기 대신 다음 요소로 이동 (키보드로 코드 칸을 나갈 수 있게)
+                    if (e.key === "Escape") {
+                      codeEscRef.current = true;
+                      return;
+                    }
+                    const released = codeEscRef.current;
+                    codeEscRef.current = false;
+                    if (e.key === "Tab" && released) return;
+                    if (handleCodeKey(e.currentTarget, e)) e.preventDefault();
+                  }}
+                  onBlur={() => {
+                    codeEscRef.current = false;
+                  }}
                 />
+                <p id="code-keys" className={styles.codeKeys}>
+                  Tab 들여쓰기 · Shift+Tab 내어쓰기 · Esc 다음 Tab으로 코드 칸 나가기
+                </p>
               </section>
             </div>
           </>
