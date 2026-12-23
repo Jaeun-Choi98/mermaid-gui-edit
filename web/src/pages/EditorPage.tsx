@@ -21,6 +21,7 @@ import { MarkdownViewer } from "../components/MarkdownViewer";
 import { MermaidPreview } from "../components/MermaidPreview";
 import { NewDiagramDialog } from "../components/NewDiagramDialog";
 import { SwitchUserDialog } from "../components/SwitchUserDialog";
+import { UserManageDialog } from "../components/UserManageDialog";
 import { ErdPalette } from "../components/palette/ErdPalette";
 import { FlowchartPalette } from "../components/palette/FlowchartPalette";
 import { GanttPalette } from "../components/palette/GanttPalette";
@@ -417,6 +418,9 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
   const [switchConfirm, setSwitchConfirm] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
 
+  // ---------- 사용자 관리 (관리자만) ----------
+  const [usersOpen, setUsersOpen] = useState(false);
+
   const requestSwitch = () => {
     if (dirty) {
       setSwitchConfirm(true);
@@ -497,9 +501,15 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
           <DiagramList state={list} selectedId={selectedId} onSelect={requestSelect} onRetry={loadList} />
         </nav>
         <div className={styles.sidebarFooter}>
-          <span className={`${styles.userName} ellipsis`} title={user.id}>
-            {user.id}
+          <span className={`${styles.userName} ellipsis`} title={user.name}>
+            {user.name}
+            {user.admin && <span className={styles.adminBadge}> · 관리자</span>}
           </span>
+          {user.admin && (
+            <button type="button" className="btn" onClick={() => setUsersOpen(true)} disabled={loggingOut}>
+              사용자 관리
+            </button>
+          )}
           <div className={styles.userRow}>
             <button type="button" className="btn" onClick={requestSwitch} disabled={loggingOut}>
               사용자 전환
@@ -824,7 +834,9 @@ export function EditorPage({ user, onLogout, onSwitchUser }: EditorPageProps) {
         onCancel={() => setSwitchConfirm(false)}
       />
 
-      <SwitchUserDialog open={switchOpen} currentId={user.id} onClose={() => setSwitchOpen(false)} onSwitched={onSwitchUser} />
+      <SwitchUserDialog open={switchOpen} currentName={user.name} onClose={() => setSwitchOpen(false)} onSwitched={onSwitchUser} />
+
+      {user.admin && <UserManageDialog open={usersOpen} onClose={() => setUsersOpen(false)} />}
     </div>
   );
 }

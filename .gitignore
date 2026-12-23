@@ -4,5 +4,8 @@ cmd/server/data/
 cmd/server/log/
 cmd/server/main
 
+# 관리자 계정 (go run ./cmd/authgen 으로 만든다. 형식은 auth.example.json)
+internal/config/auth.json
+
 # 프론트엔드
 web/node_modules/

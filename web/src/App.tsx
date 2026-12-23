@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getMe, logout } from "./api/auth";
 import type { UserInfo } from "./api/auth";
-import { errorMessage, setUnauthorizedHandler } from "./api/client";
+import { ApiError, RESULT_INVALID_TOKEN, errorMessage, setUnauthorizedHandler } from "./api/client";
 import { Dialog, dialogStyles } from "./components/Dialog";
 import { LoginForm } from "./components/LoginForm";
 import { EditorPage } from "./pages/EditorPage";
@@ -12,8 +12,11 @@ type AuthState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "guest" }
-  /** expired: 편집 중 세션이 끝남. 편집 내용을 잃지 않게 화면을 두고 다시 로그인 창만 띄운다. */
-  | { status: "user"; user: UserInfo; expired: boolean };
+  /**
+   * expired: 편집 중 세션이 끝남. 편집 내용을 잃지 않게 화면을 두고 다시 로그인 창만 띄운다.
+   * session: 로그인할 때마다 바뀌는 번호. 편집 화면을 새로 만들지 결정한다 (같은 사람이 다시 로그인하면 유지).
+   */
+  | { status: "user"; user: UserInfo; expired: boolean; session: number };
 
 export function App() {
   const [auth, setAuth] = useState<AuthState>({ status: "loading" });
@@ -21,8 +24,11 @@ export function App() {
   const check = useCallback(() => {
     setAuth({ status: "loading" });
     getMe()
-      .then((user) => setAuth(user ? { status: "user", user, expired: false } : { status: "guest" }))
-      .catch((err: unknown) => setAuth({ status: "error", message: errorMessage(err) }));
+      .then((user) => setAuth({ status: "user", user, expired: false, session: 1 }))
+      .catch((err: unknown) => {
+        if (err instanceof ApiError && err.result === RESULT_INVALID_TOKEN) setAuth({ status: "guest" });
+        else setAuth({ status: "error", message: errorMessage(err) });
+      });
   }, []);
 
   useEffect(check, [check]);
@@ -48,12 +54,21 @@ export function App() {
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  const onLogin = (user: UserInfo) => setAuth({ status: "user", user, expired: false });
+  const onLogin = (user: UserInfo) => setAuth((s) => ({ status: "user", user, expired: false, session: (s.status === "user" ? s.session : 0) + 1 }));
 
   /** 다른 사용자로 전환: 이전 사용자의 다이어그램 주소(?id=)는 지운다. */
   const onSwitchUser = (user: UserInfo) => {
     window.history.replaceState(null, "", window.location.pathname);
     onLogin(user);
+  };
+
+  /** 만료 후 다시 로그인: 같은 사람이면 편집 화면을 그대로 두고, 다른 사람이면 새로 만든다. */
+  const onRelogin = (user: UserInfo) => {
+    setAuth((s) => {
+      if (s.status === "user" && s.user.name === user.name && s.user.admin === user.admin) return { ...s, user, expired: false };
+      window.history.replaceState(null, "", window.location.pathname);
+      return { status: "user", user, expired: false, session: (s.status === "user" ? s.session : 0) + 1 };
+    });
   };
 
   /** 실패하면 ApiError 를 던진다 (화면은 그대로). */
@@ -87,10 +102,12 @@ export function App() {
       return (
         <>
           {/* 사용자가 바뀌면 편집 화면 상태를 새로 만든다. */}
-          <EditorPage key={auth.user.id} user={auth.user} onLogout={onLogout} onSwitchUser={onSwitchUser} />
+          <EditorPage key={auth.session} user={auth.user} onLogout={onLogout} onSwitchUser={onSwitchUser} />
           <Dialog open={auth.expired} title="다시 로그인" onClose={() => undefined}>
-            <p className={`${dialogStyles.message} muted`}>로그인 시간이 만료되었습니다. 편집 중인 내용은 그대로 유지됩니다.</p>
-            <LoginForm userId={auth.user.id} onSuccess={onLogin} />
+            <p className={`${dialogStyles.message} muted`}>
+              로그인 시간이 만료되었습니다. {auth.user.name} 계정으로 다시 로그인하면 편집 중인 내용이 그대로 유지됩니다.
+            </p>
+            <LoginForm onSuccess={onRelogin} />
           </Dialog>
         </>
       );

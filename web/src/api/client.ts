@@ -6,7 +6,7 @@ export interface BaseResponse<T> {
 
 const RESULT_SUCCESS = 0;
 /** 세션이 없거나 만료됨 */
-const RESULT_INVALID_TOKEN = 6;
+export const RESULT_INVALID_TOKEN = 6;
 
 /** 백엔드 response 패키지의 result 코드별 안내 문구 */
 const RESULT_MESSAGE: Record<number, string> = {
@@ -14,7 +14,11 @@ const RESULT_MESSAGE: Record<number, string> = {
   5: "입력값이 올바르지 않습니다.",
   6: "로그인이 필요합니다.",
   7: "다이어그램을 찾을 수 없습니다.",
-  100: "아이디 또는 비밀번호가 올바르지 않습니다.",
+  8: "이미 사용 중인 ID입니다.",
+  9: "권한이 없습니다.",
+  10: "사용자를 찾을 수 없습니다.",
+  11: "로그인에 여러 번 실패했습니다. 1분 뒤에 다시 시도해 주세요.",
+  100: "ID 또는 비밀번호가 올바르지 않습니다.",
 };
 
 export class ApiError extends Error {

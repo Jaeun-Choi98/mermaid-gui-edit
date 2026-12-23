@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"pjt/internal/config"
+	"pjt/internal/infra/cache"
 	"pjt/internal/service"
 	"strconv"
 
@@ -19,16 +20,19 @@ type Controller struct {
 	Router      *gin.Engine
 	ApiService  service.APIServcieInterface
 	AuthService service.AuthServiceInterface
-	Config      *config.Configuration
+	// LoginLimiter 는 IP 별 로그인 실패 횟수를 센다.
+	LoginLimiter *cache.LoginLimiter
+	Config       *config.Configuration
 }
 
-func NewController(router *gin.Engine, apiService service.APIServcieInterface, authService service.AuthServiceInterface, config *config.Configuration) *Controller {
+func NewController(router *gin.Engine, apiService service.APIServcieInterface, authService service.AuthServiceInterface, limiter *cache.LoginLimiter, config *config.Configuration) *Controller {
 
 	controller := &Controller{
-		Router:      router,
-		ApiService:  apiService,
-		AuthService: authService,
-		Config:      config,
+		Router:       router,
+		ApiService:   apiService,
+		AuthService:  authService,
+		LoginLimiter: limiter,
+		Config:       config,
 	}
 	controller.RoutePath()
 	return controller
@@ -45,12 +49,11 @@ func (c *Controller) RoutePath() {
 
 	api := c.Router.Group("/api")
 	api.POST("/auth/login", c.HandleLogin)
-	api.POST("/auth/logout", c.HandleLogout)
-	api.GET("/auth/me", c.HandleMe)
-	api.GET("/auth/users", c.HandleListUsers) // 로그인 화면에서 쓰므로 로그인 없이 조회한다 (아이디만, 해시는 주지 않음)
 
 	// 아래는 로그인 필요
 	api.Use(middleware.AuthMiddleware(c.AuthService))
+	api.POST("/auth/logout", c.HandleLogout)
+	api.GET("/auth/me", c.HandleMe)
 	api.GET("/diagrams", c.HandleListDiagrams)
 	api.GET("/diagrams/export", c.HandleExportDiagrams)
 	api.POST("/diagrams/import", c.HandleImportDiagrams)
@@ -59,12 +62,15 @@ func (c *Controller) RoutePath() {
 	api.PUT("/diagrams/:id", c.HandleUpdateDiagram)
 	api.DELETE("/diagrams/:id", c.HandleDeleteDiagram)
 
+	// 사용자 관리: 관리자만
+	users := api.Group("/users", middleware.AdminMiddleware())
+	users.GET("", c.HandleListUsers)
+	users.POST("", c.HandleAddUser)
+	users.DELETE("/:idHash", c.HandleDeleteUser)
+	users.PUT("/:idHash/password", c.HandleResetPassword)
+
 	// 웹서버
 	c.Router.Use(middleware.SpaHandlerRoot("build", "index.html"))
-}
-
-func (ctr *Controller) Close() error {
-	return ctr.ApiService.Close()
 }
 
 // HandleGetLogConfig 는 현재 로그 레벨/덤프 여부를 돌려준다.

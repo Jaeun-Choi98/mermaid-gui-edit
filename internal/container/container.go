@@ -5,8 +5,8 @@ import (
 
 	"pjt/internal/config"
 	"pjt/internal/infra/cache"
+	"pjt/internal/repository/repo"
 
-	dbhandler "pjt/internal/db/db-handler"
 	"pjt/internal/service"
 	apiservice "pjt/internal/service/api-service"
 	authservice "pjt/internal/service/auth-service"
@@ -21,7 +21,8 @@ var container *Container
 
 type Container struct {
 	Config      *config.Configuration
-	Dao         dbhandler.DBHandlerInterface
+	Diagrams    repo.DiagramStore
+	Users       repo.UserStore
 	ApiService  service.APIServcieInterface
 	AuthService service.AuthServiceInterface
 	Controller  *controller.Controller
@@ -34,20 +35,28 @@ func NewContainer(config *config.Configuration) error {
 		return nil
 	}
 
-	dao, err := dbhandler.NewDBHandler(config)
+	diagrams, err := repo.NewDiagramStore(config)
+	if err != nil {
+		return err
+	}
+	users, err := repo.NewUserStore(config)
 	if err != nil {
 		return err
 	}
 
-	apiService := apiservice.NewAPIService(dao, config.Users[0].ID)
+	apiService := apiservice.NewAPIService(diagrams)
 	sessions := cache.NewSessionStore(time.Duration(config.SessionHours) * time.Hour)
-	authService := authservice.NewAuthService(config.Users, sessions)
-	controller := controller.NewController(gin.New(), apiService, authService, config)
+	authService, err := authservice.NewAuthService(config.Auth, users, sessions)
+	if err != nil {
+		return err
+	}
+	controller := controller.NewController(gin.New(), apiService, authService, cache.NewLoginLimiter(), config)
 	rest := rest.NewRESTServer(*controller, config)
 
 	container = &Container{
 		Config:      config,
-		Dao:         dao,
+		Diagrams:    diagrams,
+		Users:       users,
 		ApiService:  apiService,
 		AuthService: authService,
 		Controller:  controller,
@@ -63,10 +72,6 @@ func GetApiService() service.APIServcieInterface {
 
 func GetConfig() *config.Configuration {
 	return container.Config
-}
-
-func GetDao() dbhandler.DBHandlerInterface {
-	return container.Dao
 }
 
 func GetRESTServer() *rest.RESTServer {

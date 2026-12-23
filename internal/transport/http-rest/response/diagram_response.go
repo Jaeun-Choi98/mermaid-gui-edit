@@ -1,7 +1,7 @@
 package response
 
 import (
-	"pjt/internal/db/entity"
+	"pjt/internal/repository/entity"
 	"time"
 )
 

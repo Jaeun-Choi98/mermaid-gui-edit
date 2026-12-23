@@ -3,16 +3,13 @@ package service
 import (
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"pjt/internal/db/db-handler/jsonfile"
-	"pjt/internal/db/entity"
+	"pjt/internal/repository/entity"
+	"pjt/internal/repository/repo"
 	"pjt/internal/service"
-
-	dbhandler "pjt/internal/db/db-handler"
 
 	"github.com/google/uuid"
 )
@@ -35,20 +32,11 @@ var diagramTypes = map[string]bool{
 }
 
 type APIService struct {
-	Dao dbhandler.DBHandlerInterface
-	// 소유자 정보가 없는 다이어그램의 소유자 (설정의 첫 번째 계정)
-	defaultOwner string
+	diagrams repo.DiagramStore
 }
 
-func NewAPIService(dao dbhandler.DBHandlerInterface, defaultOwner string) service.APIServcieInterface {
-	return &APIService{Dao: dao, defaultOwner: defaultOwner}
-}
-
-func (a *APIService) ownerOf(d *entity.Diagram) string {
-	if d.Owner == "" {
-		return a.defaultOwner
-	}
-	return d.Owner
+func NewAPIService(diagrams repo.DiagramStore) service.APIServcieInterface {
+	return &APIService{diagrams: diagrams}
 }
 
 // getOwned 는 userID 소유의 다이어그램만 돌려준다. 다른 사용자 것이면 ErrNotExists.
@@ -56,31 +44,18 @@ func (a *APIService) getOwned(userID, id string) (*entity.Diagram, error) {
 	if err := validateID(id); err != nil {
 		return nil, err
 	}
-	d, err := a.Dao.GetDiagram(id)
+	d, err := a.diagrams.Get(id)
 	if err != nil {
-		return nil, mapDaoErr(err)
+		return nil, mapRepoErr(err)
 	}
-	if a.ownerOf(d) != userID {
+	if d.OwnerIDHash != userID {
 		return nil, fmt.Errorf("%w: %s", service.ErrNotExists, id)
 	}
-	return d, nil
+	return &d, nil
 }
 
 func (a *APIService) ListDiagrams(userID string) ([]entity.Diagram, error) {
-	all, err := a.Dao.ListDiagrams()
-	if err != nil {
-		return nil, err
-	}
-	diagrams := make([]entity.Diagram, 0, len(all))
-	for i := range all {
-		if a.ownerOf(&all[i]) == userID {
-			diagrams = append(diagrams, all[i])
-		}
-	}
-	sort.Slice(diagrams, func(i, j int) bool {
-		return diagrams[i].UpdatedAt.After(diagrams[j].UpdatedAt)
-	})
-	return diagrams, nil
+	return a.diagrams.ListByOwner(userID)
 }
 
 func (a *APIService) GetDiagram(userID, id string) (*entity.Diagram, error) {
@@ -95,18 +70,18 @@ func (a *APIService) CreateDiagram(userID, title, diagramType, code string) (*en
 
 	now := time.Now()
 	d := &entity.Diagram{
-		ID:        uuid.NewString(),
-		Owner:     userID,
-		Title:     title,
-		Type:      diagramType,
-		Code:      code,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:          uuid.NewString(),
+		OwnerIDHash: userID,
+		Title:       title,
+		Type:        diagramType,
+		Code:        code,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
-	if err := a.Dao.SaveDiagram(d); err != nil {
+	if err := a.diagrams.Add(*d); err != nil {
 		return nil, err
 	}
-	return d, nil
+	return a.getOwned(userID, d.ID)
 }
 
 func (a *APIService) UpdateDiagram(userID, id, title, diagramType, code string) (*entity.Diagram, error) {
@@ -122,22 +97,21 @@ func (a *APIService) UpdateDiagram(userID, id, title, diagramType, code string) 
 	if err != nil {
 		return nil, err
 	}
-	d.Owner = userID // 소유자 없던 기존 파일은 저장할 때 소유자를 기록한다.
 	d.Title = title
 	d.Type = diagramType
 	d.Code = code
 	d.UpdatedAt = time.Now()
-	if err := a.Dao.SaveDiagram(d); err != nil {
-		return nil, err
+	if err := a.diagrams.Update(*d); err != nil {
+		return nil, mapRepoErr(err)
 	}
-	return d, nil
+	return a.getOwned(userID, id)
 }
 
 func (a *APIService) DeleteDiagram(userID, id string) error {
 	if _, err := a.getOwned(userID, id); err != nil {
 		return err
 	}
-	return mapDaoErr(a.Dao.DeleteDiagram(id))
+	return mapRepoErr(a.diagrams.Delete(id))
 }
 
 func (a *APIService) ExportDiagrams(userID string) ([]entity.Diagram, error) {
@@ -161,28 +135,24 @@ func (a *APIService) ImportDiagrams(userID string, items []service.DiagramInput)
 	created := make([]entity.Diagram, 0, len(items))
 	now := time.Now()
 	for _, it := range items {
-		d := entity.Diagram{
-			ID:        uuid.NewString(),
-			Owner:     userID,
-			Title:     it.Title,
-			Type:      it.Type,
-			Code:      it.Code,
-			CreatedAt: now,
-			UpdatedAt: now,
-		}
-		if err := a.Dao.SaveDiagram(&d); err != nil {
-			return created, err
-		}
-		created = append(created, d)
+		created = append(created, entity.Diagram{
+			ID:          uuid.NewString(),
+			OwnerIDHash: userID,
+			Title:       it.Title,
+			Type:        it.Type,
+			Code:        it.Code,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		})
+	}
+	// 모두 저장하거나 하나도 저장하지 않는다.
+	if err := a.diagrams.Add(created...); err != nil {
+		return nil, err
 	}
 	return created, nil
 }
 
-func (a *APIService) Close() error {
-	return a.Dao.Close()
-}
-
-// validateID 는 id 가 uuid 형식인지 확인한다. 파일 경로로 쓰이므로 경로 탐색도 함께 막는다.
+// validateID 는 id 가 uuid 형식인지 확인한다.
 func validateID(id string) error {
 	if _, err := uuid.Parse(id); err != nil {
 		return fmt.Errorf("%w: id %q", service.ErrInvalidData, id)
@@ -206,8 +176,8 @@ func validateFields(title, diagramType, code string) error {
 	return nil
 }
 
-func mapDaoErr(err error) error {
-	if errors.Is(err, jsonfile.ErrNotExists) {
+func mapRepoErr(err error) error {
+	if errors.Is(err, repo.ErrNotFound) {
 		return service.ErrNotExists
 	}
 	return err

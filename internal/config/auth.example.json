@@ -1,0 +1,8 @@
+{
+  "idHashKey": "<32바이트 이상 랜덤 값, hex>",
+  "admin": {
+    "name": "관리자",
+    "idHash": "<HMAC-SHA256(idHashKey, 정규화한 ID), hex>",
+    "pwdHash": "<bcrypt 해시, cost 12>"
+  }
+}

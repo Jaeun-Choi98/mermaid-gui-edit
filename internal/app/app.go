@@ -113,10 +113,6 @@ func (a *Application) shutdown() {
 		logger.Infof("[App] Error during REST shutdown: %v", err)
 	}
 
-	if err := container.GetApiService().Close(); err != nil {
-		logger.Infof("[App] Failed to close APIService:\n\t%v", err)
-	}
-
 	a.wg.Wait()
 	logger.Infoln("[App] Application terminated")
 

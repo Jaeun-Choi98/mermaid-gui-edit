@@ -1,10 +1,10 @@
 package config
 
 import (
-	"errors"
 	"fmt"
-	"regexp"
+	"net/url"
 	"strings"
+	"time"
 
 	"github.com/Jaeun-Choi98/modules/logger"
 	"github.com/go-ini/ini"
@@ -32,23 +32,19 @@ type Configuration struct {
 	// deploy env
 	DeployMode int
 
-	// storage - 다이어그램 JSON 파일을 저장할 디렉터리
-	StorageDir string
+	// storage - STORAGE.md. 지금은 file 모드만 구현되어 있다.
+	StorageMode string         // file
+	DataDir     string         // file 모드 데이터 폴더 (기준 폴더 기준 상대 경로)
+	Location    *time.Location // 저장하는 시각의 시간대 ([DB] TIMEZONE)
 
-	// auth - 로그인 계정 (users.go 순서 유지). 첫 번째 계정이 소유자 없는 기존 다이어그램을 갖는다.
-	Users        []User
+	// auth - 관리자 계정(auth.json 임베딩)과 세션 유지 시간
+	Auth         *AuthConfig
 	SessionHours int
 }
 
-// User 는 로그인 계정이다. PasswordHash 는 비밀번호 SHA-256 의 16진수 소문자 문자열이다.
-type User struct {
-	ID           string
-	PasswordHash string
-}
-
-var (
-	userIDPattern = regexp.MustCompile(`^\S{1,50}$`)
-	sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+const (
+	StorageModeFile = "file"
+	StorageModeDB   = "db"
 )
 
 func NewConfiguration() (*Configuration, error) {
@@ -84,41 +80,36 @@ func initConfig(cfgFile *ini.File) (*Configuration, error) {
 	config.LogLevel = cfgFile.Section("LOG").Key("LEVEL").MustString("INFO")
 	config.LogDump = cfgFile.Section("LOG").Key("DUMP").MustBool(true)
 
-	config.StorageDir = cfgFile.Section("STORAGE").Key("DIR").MustString("./data")
+	config.StorageMode = strings.ToLower(strings.TrimSpace(cfgFile.Section("STORAGE").Key("MODE").MustString(StorageModeFile)))
+	switch config.StorageMode {
+	case StorageModeFile:
+	case StorageModeDB:
+		return nil, fmt.Errorf("[STORAGE] MODE=db is not implemented yet: use MODE=file")
+	default:
+		return nil, fmt.Errorf("[STORAGE] unknown MODE %q: use file or db", config.StorageMode)
+	}
+	config.DataDir = cfgFile.Section("STORAGE").Key("DATADIR").MustString("./data")
+	if strings.TrimSpace(config.DataDir) == "" {
+		return nil, fmt.Errorf("[STORAGE] DATADIR is empty")
+	}
 
-	validated, err := validateUsers(users)
+	// TIMEZONE 은 URL 인코딩된 값이다 (예: Asia%2FSeoul).
+	tzRaw := cfgFile.Section("DB").Key("TIMEZONE").MustString("Asia%2FSeoul")
+	tz, err := url.QueryUnescape(tzRaw)
 	if err != nil {
+		return nil, fmt.Errorf("[DB] invalid TIMEZONE %q: %w", tzRaw, err)
+	}
+	if config.Location, err = time.LoadLocation(tz); err != nil {
+		return nil, fmt.Errorf("[DB] invalid TIMEZONE %q: %w", tzRaw, err)
+	}
+
+	if config.Auth, err = loadAuth(authJSON); err != nil {
 		return nil, err
 	}
-	config.Users = validated
-	config.SessionHours = cfgFile.Section("AUTH").Key("SESSION_HOURS").MustInt(12)
+	config.SessionHours = cfgFile.Section("AUTH").Key("SESSION_HOURS").MustInt(8)
 	if config.SessionHours <= 0 {
 		return nil, fmt.Errorf("[AUTH] SESSION_HOURS must be positive: %d", config.SessionHours)
 	}
 
 	return config, nil
-}
-
-// validateUsers 는 users.go 의 계정 목록을 검증하고, 해시를 소문자로 맞춘 복사본을 돌려준다.
-func validateUsers(list []User) ([]User, error) {
-	if len(list) == 0 {
-		return nil, errors.New("[AUTH] no login user: add at least one user to internal/config/users.go")
-	}
-	ret := make([]User, 0, len(list))
-	seen := map[string]bool{}
-	for _, u := range list {
-		hash := strings.ToLower(u.PasswordHash)
-		if !userIDPattern.MatchString(u.ID) {
-			return nil, fmt.Errorf("[AUTH] invalid user id %q", u.ID)
-		}
-		if !sha256Pattern.MatchString(hash) {
-			return nil, fmt.Errorf("[AUTH] password of %q is not a SHA-256 hex string", u.ID)
-		}
-		if seen[u.ID] {
-			return nil, fmt.Errorf("[AUTH] duplicated user id %q", u.ID)
-		}
-		seen[u.ID] = true
-		ret = append(ret, User{ID: u.ID, PasswordHash: hash})
-	}
-	return ret, nil
 }
