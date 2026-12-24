@@ -45,7 +45,7 @@ func (c *Controller) HandleLogin(ctx *gin.Context) {
 	c.LoginLimiter.Success(ip)
 	logger.Infof("[REST] login: name=%q, admin=%v, remote: %s", p.Name, p.Admin, ip)
 	// 다른 사용자로 전환한 경우 이전 세션은 끝낸다.
-	if old, err := ctx.Cookie(middleware.SessionCookie); err == nil && old != "" {
+	if old, err := ctx.Cookie(c.Config.SessionCookie); err == nil && old != "" {
 		c.AuthService.Logout(old)
 	}
 	c.setSessionCookie(ctx, token, expiresAt)
@@ -54,7 +54,7 @@ func (c *Controller) HandleLogin(ctx *gin.Context) {
 
 // POST /api/auth/logout (로그인 필요)
 func (c *Controller) HandleLogout(ctx *gin.Context) {
-	if token, err := ctx.Cookie(middleware.SessionCookie); err == nil {
+	if token, err := ctx.Cookie(c.Config.SessionCookie); err == nil {
 		c.AuthService.Logout(token)
 	}
 	c.setSessionCookie(ctx, "", time.Time{})
@@ -74,7 +74,7 @@ func (c *Controller) setSessionCookie(ctx *gin.Context, token string, expiresAt 
 		maxAge = int(time.Until(expiresAt).Seconds())
 	}
 	http.SetCookie(ctx.Writer, &http.Cookie{
-		Name:     middleware.SessionCookie,
+		Name:     c.Config.SessionCookie,
 		Value:    token,
 		Path:     "/",
 		MaxAge:   maxAge,

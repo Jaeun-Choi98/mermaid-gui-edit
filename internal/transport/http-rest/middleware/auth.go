@@ -11,16 +11,14 @@ import (
 )
 
 const (
-	// SessionCookie 는 로그인 세션 토큰을 담는 쿠키 이름이다.
-	SessionCookie = "session"
 	// PrincipalKey 는 인증된 계정(service.Principal)을 gin.Context 에 넣을 때 쓰는 키다.
 	PrincipalKey = "principal"
 )
 
-// AuthMiddleware 는 세션 쿠키를 확인하고 계정을 컨텍스트에 넣는다. 없으면 401.
-func AuthMiddleware(auth service.AuthServiceInterface) gin.HandlerFunc {
+// AuthMiddleware 는 세션 쿠키(cookieName, [AUTH] SESSION_COOKIE)를 확인하고 계정을 컨텍스트에 넣는다. 없으면 401.
+func AuthMiddleware(auth service.AuthServiceInterface, cookieName string) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		token, _ := ctx.Cookie(SessionCookie)
+		token, _ := ctx.Cookie(cookieName)
 		p, err := auth.Authenticate(token)
 		if err != nil {
 			ctx.Error(httperr.UNAUTHORIZED.Add(err, response.INVALID_TOKEN))

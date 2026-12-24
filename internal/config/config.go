@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -37,10 +38,14 @@ type Configuration struct {
 	DataDir     string         // file 모드 데이터 폴더 (기준 폴더 기준 상대 경로)
 	Location    *time.Location // 저장하는 시각의 시간대 ([DB] TIMEZONE)
 
-	// auth - 관리자 계정(auth.json 임베딩)과 세션 유지 시간
-	Auth         *AuthConfig
-	SessionHours int
+	// auth - 관리자 계정(auth.json 임베딩), 세션 쿠키 이름, 세션 유지 시간
+	Auth          *AuthConfig
+	SessionCookie string
+	SessionHours  int
 }
+
+// sessionCookieRe 는 세션 쿠키 이름 형식이다: <프로젝트명>-session (영문 소문자, 숫자, 하이픈).
+var sessionCookieRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*-session$`)
 
 const (
 	StorageModeFile = "file"
@@ -105,6 +110,12 @@ func initConfig(cfgFile *ini.File) (*Configuration, error) {
 
 	if config.Auth, err = loadAuth(authJSON); err != nil {
 		return nil, err
+	}
+	// 쿠키는 포트를 구분하지 않으므로 같은 호스트의 다른 프로젝트와 겹치지 않는 이름을 쓴다.
+	// http.SetCookie 는 이름이 잘못된 쿠키를 오류 없이 버리므로 시작할 때 검증한다.
+	config.SessionCookie = cfgFile.Section("AUTH").Key("SESSION_COOKIE").String()
+	if !sessionCookieRe.MatchString(config.SessionCookie) {
+		return nil, fmt.Errorf("[AUTH] SESSION_COOKIE must be <project>-session (lowercase letters, digits, hyphens): %q", config.SessionCookie)
 	}
 	config.SessionHours = cfgFile.Section("AUTH").Key("SESSION_HOURS").MustInt(8)
 	if config.SessionHours <= 0 {

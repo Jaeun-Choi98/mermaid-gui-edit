@@ -51,7 +51,7 @@ func (c *Controller) RoutePath() {
 	api.POST("/auth/login", c.HandleLogin)
 
 	// 아래는 로그인 필요
-	api.Use(middleware.AuthMiddleware(c.AuthService))
+	api.Use(middleware.AuthMiddleware(c.AuthService, c.Config.SessionCookie))
 	api.POST("/auth/logout", c.HandleLogout)
 	api.GET("/auth/me", c.HandleMe)
 	api.GET("/diagrams", c.HandleListDiagrams)
